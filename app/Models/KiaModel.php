@@ -2862,7 +2862,7 @@ final class KiaModel
     public static function formatMetodePengambilanLabel(?string $metode): string
     {
         return match (strtolower(trim((string)$metode))) {
-            self::METODE_PENGAMBILAN_COD => 'COD / Pengantaran (Perlu Konfirmasi Petugas)',
+            self::METODE_PENGAMBILAN_COD => 'COD / Pengantaran Mandiri (Maxim / Grab)',
             default => 'Ambil di Kantor (Dukcapil Kab. Gorontalo)',
         };
     }
@@ -3015,7 +3015,7 @@ final class KiaModel
             'menunggu_cetak' => 'Menunggu Cetak',
             'sedang_dicetak' => 'Sedang Dicetak',
             'selesai_dicetak' => $metodePengambilan === self::METODE_PENGAMBILAN_COD
-                ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD)'
+                ? 'Selesai Dicetak (Siap Diambil Kurir / Pengantaran Mandiri)'
                 : 'Selesai Dicetak (Siap Diambil di Kantor)',
             default => ucfirst(str_replace('_', ' ', $statusCetak))
         };
@@ -3037,24 +3037,15 @@ final class KiaModel
 
         $metodePengambilan = strtolower(trim($metodePengambilan));
         if (!in_array($metodePengambilan, [self::METODE_PENGAMBILAN_KANTOR, self::METODE_PENGAMBILAN_COD], true)) {
-            throw new InvalidArgumentException('Metode pengambilan tidak valid. Pilih Ambil di Kantor atau COD / Pengantaran.');
+            throw new InvalidArgumentException('Metode pengambilan tidak valid. Pilih Ambil di Kantor atau COD / Pengantaran Mandiri.');
         }
 
-        $alamatVal = trim((string)($alamatPengantaran ?? ''));
-        $kontakVal = trim((string)($kontakPengantaran ?? ''));
-
-        if ($metodePengambilan === self::METODE_PENGAMBILAN_COD) {
-            if (mb_strlen($alamatVal) < 10) {
-                throw new InvalidArgumentException('Alamat tujuan pengantaran wajib diisi secara lengkap untuk metode COD / Pengantaran.');
-            }
-            $digitsKontak = preg_replace('/\D+/', '', $kontakVal);
-            if ($kontakVal === '' || strlen((string)$digitsKontak) < 8) {
-                throw new InvalidArgumentException('Nomor kontak / HP penerima wajib diisi dengan benar untuk metode COD / Pengantaran.');
-            }
-        } else {
-            $alamatVal = null;
-            $kontakVal = null;
-        }
+        // Pada COD / Pengantaran Mandiri, pemohon memesan layanan kurir sendiri melalui Maxim atau Grab.
+        // Alamat dan kontak pengantaran tidak wajib diisi di SIPRIMA.
+        $alamatTrim = trim((string)($alamatPengantaran ?? ''));
+        $kontakTrim = trim((string)($kontakPengantaran ?? ''));
+        $alamatVal = ($metodePengambilan === self::METODE_PENGAMBILAN_COD && $alamatTrim !== '') ? $alamatTrim : null;
+        $kontakVal = ($metodePengambilan === self::METODE_PENGAMBILAN_COD && $kontakTrim !== '') ? $kontakTrim : null;
 
         $stmtP = $this->db->prepare("SELECT id, id_user, id_kecamatan, no_kk, status, dokumen_kia_pdf FROM tb_pengajuan_kia WHERE id = ?");
         $stmtP->bind_param('i', $idPengajuan);
@@ -3133,7 +3124,7 @@ final class KiaModel
 
             // Notifikasi ke pemohon
             $pesanPemohon = $metodePengambilan === self::METODE_PENGAMBILAN_COD
-                ? "Permintaan cetak fisik KIA (No. KK: {$pRow['no_kk']}) dengan metode COD / Pengantaran telah masuk ke antrean cetak petugas. Pengantaran akan dikonfirmasi lebih lanjut oleh petugas."
+                ? "Permintaan cetak fisik KIA (No. KK: {$pRow['no_kk']}) dengan metode COD / Pengantaran Mandiri telah masuk ke antrean cetak. Setelah selesai dicetak, pemohon dapat memesan layanan pengantaran sendiri melalui aplikasi Maxim atau Grab (pemesanan dan biaya pengantaran menjadi tanggung jawab pemohon)."
                 : "Permintaan cetak fisik KIA (No. KK: {$pRow['no_kk']}) dengan metode Ambil di Kantor Dukcapil Kabupaten Gorontalo telah masuk ke antrean cetak petugas.";
             $this->kirimNotifikasi(
                 userId: $userId,
@@ -3146,9 +3137,6 @@ final class KiaModel
 
             // Notifikasi ke operator kecamatan terkait
             $pesanOp = "Pemohon mengajukan pencetakan kartu fisik KIA untuk permohonan #{$idPengajuan} (No. KK: {$pRow['no_kk']}) — Metode: {$labelMetode}.";
-            if ($metodePengambilan === self::METODE_PENGAMBILAN_COD && $alamatVal !== null) {
-                $pesanOp .= " Alamat tujuan: {$alamatVal} | Kontak: {$kontakVal}.";
-            }
             $this->notifyOperatorsByKecamatan(
                 idKecamatan: (int)($pRow['id_kecamatan'] ?? 0),
                 permohonanId: $idPengajuan,
@@ -3264,7 +3252,7 @@ final class KiaModel
             $histAlasan = match ($statusCetakBaru) {
                 'sedang_dicetak' => 'Kartu fisik KIA sedang dicetak oleh petugas' . ($catatanOperator !== '' ? ": {$catatanOperator}" : ''),
                 'selesai_dicetak' => ($metodeCetak === self::METODE_PENGAMBILAN_COD
-                    ? 'Kartu fisik KIA selesai dicetak (metode COD / Pengantaran, menunggu konfirmasi petugas)'
+                    ? 'Kartu fisik KIA selesai dicetak dan siap diambil melalui pengantaran mandiri (Maxim/Grab oleh pemohon)'
                     : 'Kartu fisik KIA selesai dicetak dan siap diambil di kantor') . ($catatanOperator !== '' ? ": {$catatanOperator}" : ''),
                 default => 'Status cetak fisik KIA dikembalikan ke Menunggu Cetak'
             };
@@ -3294,7 +3282,7 @@ final class KiaModel
                     );
                 } elseif ($statusCetakBaru === 'selesai_dicetak') {
                     $pesanSelesai = $metodeCetak === self::METODE_PENGAMBILAN_COD
-                        ? "Kartu fisik KIA Anda (No. KK: {$pRow['no_kk']}) telah selesai dicetak. Pengantaran (COD) ke alamat tujuan akan dikonfirmasi oleh petugas Dukcapil."
+                        ? "Kartu fisik KIA Anda (No. KK: {$pRow['no_kk']}) telah selesai dicetak dan siap diambil. Untuk metode COD / Pengantaran Mandiri, silakan memesan layanan pengantaran sendiri melalui aplikasi Maxim atau Grab (pemesanan dan biaya pengantaran menjadi tanggung jawab pemohon)."
                         : "Kartu fisik KIA Anda (No. KK: {$pRow['no_kk']}) telah selesai dicetak dan siap diambil langsung di Kantor Dukcapil Kabupaten Gorontalo.";
                     if ($catatanOperator !== '') {
                         $pesanSelesai .= " Catatan petugas: {$catatanOperator}";
@@ -3315,7 +3303,7 @@ final class KiaModel
             // Notifikasi WhatsApp KHUSUS Pemohon setelah transaksi DB berhasil commit
             if ($ownerId > 0 && $statusCetakBaru === 'selesai_dicetak') {
                 $waPesanCetak = $metodeCetak === self::METODE_PENGAMBILAN_COD
-                    ? "Halo {NAMA}, hasil cetak KIA Anda (#{$idPengajuan}) telah selesai dicetak. Petugas Dukcapil Kabupaten Gorontalo akan mengonfirmasi pengantaran (COD) ke alamat tujuan Anda."
+                    ? "Halo {NAMA}, hasil cetak KIA Anda (#{$idPengajuan}) telah selesai dicetak dan siap diambil. Karena Anda memilih COD / Pengantaran Mandiri, silakan memesan layanan pengantaran sendiri melalui aplikasi Maxim atau Grab dengan titik penjemputan di Kantor Disdukcapil Kabupaten Gorontalo."
                     : "Halo {NAMA}, hasil cetak KIA Anda (#{$idPengajuan}) sudah siap diambil. Silakan datang ke kantor Dinas Kependudukan dan Pencatatan Sipil Kabupaten Gorontalo untuk melakukan pengambilan.";
                 $this->sendWhatsAppToPemohon(
                     userId: $ownerId,
@@ -3401,7 +3389,7 @@ final class KiaModel
                 'menunggu_cetak' => 'Menunggu Cetak',
                 'sedang_dicetak' => 'Sedang Dicetak',
                 'selesai_dicetak' => $mp === self::METODE_PENGAMBILAN_COD
-                    ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD)'
+                    ? 'Selesai Dicetak (Siap Diambil Kurir / Pengantaran Mandiri)'
                     : 'Selesai Dicetak (Siap Diambil di Kantor)',
                 default => ucfirst(str_replace('_', ' ', $sc))
             };

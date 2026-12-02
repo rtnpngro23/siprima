@@ -359,18 +359,6 @@ $kiaModelStatus = new \Siprima\Models\KiaModel($koneksi);
 $pengaturanCetakKiaGlobal = $kiaModelStatus->getPengaturanCetakKia();
 $pendingMandatorySurveiKia = $kiaModelStatus->getPendingMandatorySurvei($user_id);
 
-$cetakDefaultKontak = '';
-$cetakDefaultAlamat = '';
-$stmtUserContact = $koneksi->prepare("SELECT no_hp, alamat FROM tb_users WHERE id = ? LIMIT 1");
-if ($stmtUserContact) {
-    $stmtUserContact->bind_param('i', $user_id);
-    $stmtUserContact->execute();
-    $uContactRow = $stmtUserContact->get_result()->fetch_assoc() ?: [];
-    $stmtUserContact->close();
-    $cetakDefaultKontak = trim((string)($uContactRow['no_hp'] ?? ''));
-    $cetakDefaultAlamat = trim((string)($uContactRow['alamat'] ?? ''));
-}
-
 foreach ($permohonan as &$permohonan_row) {
     $delivery_table = $delivery_table_map[$permohonan_row['jenis']] ?? '';
     $permohonan_row['_delivery_table'] = $delivery_table;
@@ -393,10 +381,10 @@ function renderKiaPrintStatusBadge(?array $cetakKia): string {
     if (!$cetakKia) return '';
     $st = strtolower((string)($cetakKia['status_cetak'] ?? 'menunggu_cetak'));
     $metode = strtolower((string)($cetakKia['metode_pengambilan'] ?? 'ambil_di_kantor'));
-    $metodeShort = ($metode === 'cod') ? 'COD / Pengantaran' : 'Ambil di Kantor';
+    $metodeShort = ($metode === 'cod') ? 'COD / Pengantaran Mandiri' : 'Ambil di Kantor';
     if ($st === 'selesai_dicetak') {
         $doneText = ($metode === 'cod')
-            ? '🖨️ Selesai Dicetak (Menunggu Konfirmasi COD)'
+            ? '🖨️ Selesai Dicetak (COD / Pengantaran Mandiri)'
             : '🖨️ Selesai Dicetak (Siap Diambil di Kantor)';
         return '<span class="bg-green-100 text-green-800 text-xs font-medium px-2.5 py-0.5 rounded border border-green-300">' . esc($doneText) . '</span>';
     }
@@ -2060,15 +2048,13 @@ foreach ($stats as $typeStats) {
                 const metodeCetak = String(cetakInfo.metode_pengambilan || 'ambil_di_kantor').toLowerCase();
                 const isCod = metodeCetak === 'cod';
                 const labelCetak = stCetak === 'selesai_dicetak'
-                  ? (isCod ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD)' : 'Selesai Dicetak (Siap Diambil di Kantor Dukcapil Kab. Gorontalo)')
+                  ? (isCod ? 'Selesai Dicetak (Siap Diambil Kurir / Pengantaran Mandiri)' : 'Selesai Dicetak (Siap Diambil di Kantor Dukcapil Kab. Gorontalo)')
                   : (stCetak === 'sedang_dicetak' ? 'Sedang Dicetak oleh Operator' : 'Menunggu Antrean Cetak');
-                const labelMetode = isCod ? 'COD / Pengantaran (Perlu Konfirmasi Petugas)' : 'Ambil di Kantor (Dukcapil Kab. Gorontalo)';
+                const labelMetode = isCod ? 'COD / Pengantaran Mandiri (Maxim / Grab)' : 'Ambil di Kantor (Dukcapil Kab. Gorontalo)';
                 cetakHtml = `<div style="margin-top:8px;padding:10px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12.5px;color:#1e3a8a;line-height:1.5;">
                   <div><strong>🖨️ Status Pencetakan Kartu Fisik KIA:</strong> ${escapeHtml(labelCetak)}</div>
                   <div style="margin-top:4px;"><strong>Metode Pengambilan:</strong> ${escapeHtml(labelMetode)}</div>
-                  ${isCod && cetakInfo.alamat_pengantaran ? `<div style="margin-top:2px;"><strong>Alamat Tujuan:</strong> ${escapeHtml(cetakInfo.alamat_pengantaran)}</div>` : ''}
-                  ${isCod && cetakInfo.kontak_pengantaran ? `<div style="margin-top:2px;"><strong>Kontak Penerima:</strong> ${escapeHtml(cetakInfo.kontak_pengantaran)}</div>` : ''}
-                  ${isCod ? `<div style="margin-top:3px;font-size:11.5px;color:#475569;">Pengantaran belum terhubung ke jasa ekspedisi otomatis dan akan dikonfirmasi oleh petugas.</div>` : ''}
+                  ${isCod ? `<div style="margin-top:4px;font-size:11.5px;color:#475569;">Jika memilih COD, pemohon dapat memesan layanan pengantaran sendiri melalui aplikasi Maxim atau Grab. Pemesanan dan biaya pengantaran menjadi tanggung jawab pemohon.</div>` : ''}
                   ${cetakInfo.catatan_operator ? `<div style="margin-top:4px;"><strong>Catatan Operator:</strong> ${escapeHtml(cetakInfo.catatan_operator)}</div>` : ''}
                 </div>`;
               } else if (pengaturanCetak.layanan_cetak_aktif) {
@@ -2799,8 +2785,8 @@ setInterval(refreshStatusOtomatis, 120000);
         <label id="cetakOptCardCod" for="cetakMetodeCod" style="display:flex;align-items:flex-start;gap:8px;padding:12px;border:1.5px solid #cbd5e1;background:#ffffff;border-radius:10px;cursor:pointer;">
           <input type="radio" id="cetakMetodeCod" name="cetak_metode_pengambilan" value="cod" onchange="toggleCetakKiaMethod()" style="margin-top:3px;">
           <div>
-            <div style="font-size:13px;font-weight:700;color:#0f172a;">🚚 COD / Pengantaran</div>
-            <div style="font-size:11.5px;color:#475569;line-height:1.4;margin-top:2px;">Antar ke alamat tujuan (perlu konfirmasi petugas).</div>
+            <div style="font-size:13px;font-weight:700;color:#0f172a;">🚚 COD / Pengantaran Mandiri</div>
+            <div style="font-size:11.5px;color:#475569;line-height:1.4;margin-top:2px;">Pesan layanan kurir sendiri melalui aplikasi Maxim atau Grab.</div>
           </div>
         </label>
       </div>
@@ -2812,18 +2798,14 @@ setInterval(refreshStatusOtomatis, 120000);
       Hasil cetak kartu fisik KIA diambil langsung di <strong>Kantor Dinas Kependudukan dan Pencatatan Sipil Kabupaten Gorontalo</strong> (Jl. Ahmad A. Wahab No. 78, Limboto) setelah status pencetakan selesai.
     </div>
 
-    <!-- Form & Info COD / Pengantaran -->
-    <div id="cetakCodFieldsBox" style="display:none;padding:12px 14px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;margin-bottom:14px;">
-      <div style="font-size:12px;color:#92400e;line-height:1.5;margin-bottom:10px;">
-        <strong>ℹ️ Perlu Konfirmasi Petugas:</strong> Layanan COD / Pengantaran belum terhubung dengan jasa ekspedisi atau pembayaran otomatis. Ketersediaan dan jadwal pengantaran akan dikonfirmasi oleh petugas Dukcapil melalui nomor kontak yang Anda berikan.
-      </div>
-      <div style="margin-bottom:10px;">
-        <label for="cetakKiaAlamatPengantaran" style="display:block;font-size:12.5px;font-weight:700;color:#1e293b;margin-bottom:5px;">Alamat Tujuan Pengantaran <span style="color:#dc2626">*</span></label>
-        <textarea id="cetakKiaAlamatPengantaran" rows="3" maxlength="500" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:9px 11px;font-size:13px;box-sizing:border-box;background:#ffffff;" placeholder="Tuliskan alamat lengkap (Jalan/Dusun, RT/RW, Desa/Kelurahan, Kecamatan, patokan rumah)..."></textarea>
-      </div>
-      <div>
-        <label for="cetakKiaKontakPengantaran" style="display:block;font-size:12.5px;font-weight:700;color:#1e293b;margin-bottom:5px;">Nomor HP / WhatsApp Penerima <span style="color:#dc2626">*</span></label>
-        <input type="tel" id="cetakKiaKontakPengantaran" maxlength="30" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:9px 11px;font-size:13px;box-sizing:border-box;background:#ffffff;" placeholder="Contoh: 081234567890">
+    <!-- Info COD / Pengantaran Mandiri -->
+    <div id="cetakCodFieldsBox" style="display:none;padding:12px 14px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;color:#78350f;font-size:12.5px;line-height:1.55;margin-bottom:14px;">
+      <div style="font-weight:700;color:#92400e;margin-bottom:4px;">🚚 Informasi COD / Pengantaran Mandiri</div>
+      <p style="margin:0 0 6px 0;">
+        Jika memilih COD, pemohon dapat memesan layanan pengantaran sendiri melalui aplikasi <strong>Maxim</strong> atau <strong>Grab</strong>. Pemesanan dan biaya pengantaran menjadi tanggung jawab pemohon.
+      </p>
+      <div style="font-size:11.5px;color:#92400e;">
+        Petugas Dukcapil tidak menyediakan, mengantarkan, atau memesan layanan kurir. Setelah status cetak menjadi <strong>Selesai Dicetak</strong>, pemohon dapat memesan kurir dengan titik penjemputan di <strong>Kantor Disdukcapil Kabupaten Gorontalo</strong> (Jl. Ahmad A. Wahab No. 78, Limboto).
       </div>
     </div>
 
@@ -2868,9 +2850,6 @@ function closeKiaSurveyPromptModal() {
 
 // Catatan: Survei bersifat ajakan (sukarela), halaman status_permohonan TIDAK memunculkan popup otomatis.
 
-const cetakKiaDefaultKontak = <?= json_encode($cetakDefaultKontak, JSON_UNESCAPED_UNICODE) ?>;
-const cetakKiaDefaultAlamat = <?= json_encode($cetakDefaultAlamat, JSON_UNESCAPED_UNICODE) ?>;
-
 function toggleCetakKiaMethod() {
   const selected = document.querySelector('input[name="cetak_metode_pengambilan"]:checked')?.value || 'ambil_di_kantor';
   const isCod = selected === 'cod';
@@ -2894,15 +2873,11 @@ function openCetakKiaModal(idPengajuan) {
   const modal = document.getElementById('cetakKiaRequestModal');
   const idInput = document.getElementById('cetakKiaIdPengajuan');
   const noteInput = document.getElementById('cetakKiaCatatanPemohon');
-  const alamatInput = document.getElementById('cetakKiaAlamatPengantaran');
-  const kontakInput = document.getElementById('cetakKiaKontakPengantaran');
   const radioKantor = document.getElementById('cetakMetodeKantor');
   const alertBox = document.getElementById('cetakKiaAlertBox');
   const btn = document.getElementById('btnSubmitCetakKia');
   if (idInput) idInput.value = String(idPengajuan || '');
   if (noteInput) noteInput.value = '';
-  if (alamatInput) alamatInput.value = cetakKiaDefaultAlamat || '';
-  if (kontakInput) kontakInput.value = cetakKiaDefaultKontak || '';
   if (radioKantor) radioKantor.checked = true;
   if (alertBox) alertBox.style.display = 'none';
   if (btn) {
@@ -2921,8 +2896,6 @@ function closeCetakKiaModal() {
 async function submitCetakKiaRequest() {
   const idPengajuan = Number(document.getElementById('cetakKiaIdPengajuan')?.value || 0);
   const metode = document.querySelector('input[name="cetak_metode_pengambilan"]:checked')?.value || '';
-  const alamat = (document.getElementById('cetakKiaAlamatPengantaran')?.value || '').trim();
-  const kontak = (document.getElementById('cetakKiaKontakPengantaran')?.value || '').trim();
   const catatan = (document.getElementById('cetakKiaCatatanPemohon')?.value || '').trim();
   const alertBox = document.getElementById('cetakKiaAlertBox');
   const btn = document.getElementById('btnSubmitCetakKia');
@@ -2941,19 +2914,6 @@ async function submitCetakKiaRequest() {
     showCetakError('Silakan pilih metode pengambilan hasil cetak KIA terlebih dahulu.');
     return;
   }
-  if (metode === 'cod') {
-    if (alamat.length < 10) {
-      showCetakError('Alamat tujuan pengantaran wajib diisi secara lengkap (minimal 10 karakter) untuk metode COD / Pengantaran.');
-      document.getElementById('cetakKiaAlamatPengantaran')?.focus();
-      return;
-    }
-    const digitsKontak = kontak.replace(/\D+/g, '');
-    if (digitsKontak.length < 8) {
-      showCetakError('Nomor HP / WhatsApp penerima wajib diisi dengan benar (minimal 8 digit) untuk metode COD / Pengantaran.');
-      document.getElementById('cetakKiaKontakPengantaran')?.focus();
-      return;
-    }
-  }
 
   if (alertBox) alertBox.style.display = 'none';
   if (btn) {
@@ -2966,10 +2926,6 @@ async function submitCetakKiaRequest() {
     fd.append('csrf_token', window.CSRF_TOKEN || '');
     fd.append('id_pengajuan', String(idPengajuan));
     fd.append('metode_pengambilan', metode);
-    if (metode === 'cod') {
-      fd.append('alamat_pengantaran', alamat);
-      fd.append('kontak_pengantaran', kontak);
-    }
     fd.append('catatan_pemohon', catatan);
 
     const res = await fetch('kia.php?action=ajukan_cetak_kia', {

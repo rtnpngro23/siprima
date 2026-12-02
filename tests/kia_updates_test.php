@@ -299,38 +299,17 @@ try {
     assertSame('ambil_di_kantor', $resCetakKantor['data']['data']['metode_pengambilan'] ?? null, 'Metode ambil_di_kantor tersimpan di DB');
     assertSame(null, $resCetakKantor['data']['data']['alamat_pengantaran'] ?? null, 'Alamat pengantaran NULL untuk Ambil di Kantor');
 
-    // 6c. COD tanpa alamat -> ditolak 422
-    $resCodNoAddr = $controller->handleAjukanCetakKia('POST', [
-        'id_pengajuan' => $idPengajuan2,
-        'metode_pengambilan' => 'cod',
-        'alamat_pengantaran' => '',
-        'kontak_pengantaran' => '081234567890',
-    ], $actorUser);
-    assertSame(422, $resCodNoAddr['status'], 'Pengajuan cetak KIA metode COD tanpa alamat ditolak (HTTP 422)');
-
-    // 6d. COD tanpa kontak -> ditolak 422
-    $resCodNoPhone = $controller->handleAjukanCetakKia('POST', [
-        'id_pengajuan' => $idPengajuan2,
-        'metode_pengambilan' => 'cod',
-        'alamat_pengantaran' => 'Jl. Trans Sulawesi No. 15, Limboto, Kab. Gorontalo',
-        'kontak_pengantaran' => '',
-    ], $actorUser);
-    assertSame(422, $resCodNoPhone['status'], 'Pengajuan cetak KIA metode COD tanpa kontak ditolak (HTTP 422)');
-
-    // 6e. COD lengkap -> berhasil 201 & terlihat jelas oleh operator
-    $alamatCod = 'Jl. Trans Sulawesi No. 15, Kel. Kayubulan, Kec. Limboto, Kab. Gorontalo';
-    $kontakCod = '081299887766';
+    // 6c. COD / Pengantaran Mandiri TANPA alamat & kontak -> HARUS BERHASIL (201) karena pemesanan kurir dilakukan mandiri via Maxim/Grab
     $resCetakCod = $controller->handleAjukanCetakKia('POST', [
         'id_pengajuan' => $idPengajuan2,
         'metode_pengambilan' => 'cod',
-        'alamat_pengantaran' => $alamatCod,
-        'kontak_pengantaran' => $kontakCod,
-        'catatan_pemohon' => 'Rumah pagar hijau dekat masjid',
+        'catatan_pemohon' => 'Akan dipesankan kurir Maxim setelah selesai dicetak',
     ], $actorUser);
-    assertSame(201, $resCetakCod['status'], 'Pengajuan cetak KIA metode COD lengkap berhasil (HTTP 201)');
+    assertSame(201, $resCetakCod['status'], 'Pengajuan cetak KIA metode COD / Pengantaran Mandiri tanpa alamat/kontak berhasil (HTTP 201)');
     assertSame('cod', $resCetakCod['data']['data']['metode_pengambilan'] ?? null, 'Metode cod tersimpan di DB');
-    assertSame($alamatCod, $resCetakCod['data']['data']['alamat_pengantaran'] ?? null, 'Alamat pengantaran COD tersimpan di DB');
-    assertSame($kontakCod, $resCetakCod['data']['data']['kontak_pengantaran'] ?? null, 'Kontak penerima COD tersimpan di DB');
+    assertSame(null, $resCetakCod['data']['data']['alamat_pengantaran'] ?? null, 'Alamat pengantaran NULL saat tidak diisi (tidak diwajibkan untuk COD mandiri)');
+    assertSame(null, $resCetakCod['data']['data']['kontak_pengantaran'] ?? null, 'Kontak penerima NULL saat tidak diisi (tidak diwajibkan untuk COD mandiri)');
+    assertTrue(str_contains((string)($resCetakCod['data']['data']['label_metode_pengambilan'] ?? ''), 'Maxim / Grab'), 'Label metode COD mencantumkan Pengantaran Mandiri (Maxim / Grab)');
 
     // Operator memeriksa antrean cetak KIA & detail keduanya
     $resListCetakOp = $controller->handleListCetakKia('GET', [], $actorOp);
@@ -343,7 +322,7 @@ try {
         if ((int)$it['id_pengajuan'] === $idPengajuan2) $foundCodOp = $it;
     }
     assertTrue($foundKantorOp !== null && $foundKantorOp['metode_pengambilan'] === 'ambil_di_kantor', 'Operator melihat pilihan Ambil di Kantor pada antrean cetak');
-    assertTrue($foundCodOp !== null && $foundCodOp['metode_pengambilan'] === 'cod' && $foundCodOp['alamat_pengantaran'] === $alamatCod && $foundCodOp['kontak_pengantaran'] === $kontakCod, 'Operator melihat pilihan COD, alamat tujuan, dan kontak penerima pada antrean cetak');
+    assertTrue($foundCodOp !== null && $foundCodOp['metode_pengambilan'] === 'cod', 'Operator melihat pilihan COD / Pengantaran Mandiri pada antrean cetak');
 
     echo "\n=== 7. TEST KONSISTENSI UI FRONTEND ===\n";
     $kiaPhp = (string)file_get_contents(__DIR__ . '/../public/user/kia.php');
@@ -352,8 +331,8 @@ try {
     assertTrue(str_contains($kiaPhp, 'getPasfotoBackgroundGuidance') && str_contains($kiaPhp, 'Wajib Latar Belakang MERAH') && str_contains($kiaPhp, 'Wajib Latar Belakang BIRU'), 'UI kia.php menampilkan petunjuk warna latar merah (ganjil) dan biru (genap) per anak');
     assertTrue(str_contains($kiaPhp, '480 &times; 600 piksel (rasio 4:5)') && str_contains($kiaPhp, 'sistem tidak mengganti warna latar secara otomatis'), 'UI kia.php mempertahankan ukuran 480x600 rasio 4:5 dan menegaskan tidak ada pengubahan warna latar otomatis');
     assertTrue(str_contains($kiaPhp, '5. Survei Kepuasan Pelayanan Wajib (SKM, SPKP, SPAK)') && str_contains($kiaPhp, 'openKiaSurveiModalForNewSubmission'), 'UI kia.php menampilkan survei wajib SKM, SPKP, SPAK untuk permohonan baru');
-    assertTrue(str_contains($statusPhp, 'cetakMetodeKantor') && str_contains($statusPhp, 'cetakMetodeCod') && str_contains($statusPhp, 'Perlu Konfirmasi Petugas'), 'UI status_permohonan.php menampilkan modal pilihan Ambil di Kantor & COD dengan keterangan perlu konfirmasi petugas');
-    assertTrue(str_contains($prosesPhp, 'Detail Pengantaran (COD)') && str_contains($prosesPhp, 'metode_pengambilan_cetak'), 'UI operator proses_pengajuan.php menampilkan pilihan metode pengambilan & detail alamat/kontak COD');
+    assertTrue(str_contains($statusPhp, 'cetakMetodeKantor') && str_contains($statusPhp, 'cetakMetodeCod') && str_contains($statusPhp, 'Pemesanan dan biaya pengantaran menjadi tanggung jawab pemohon.') && !str_contains($statusPhp, 'cetakKiaAlamatPengantaran'), 'UI status_permohonan.php menampilkan modal pilihan Ambil di Kantor & COD Mandiri (Maxim/Grab) tanpa kolom alamat/kontak wajib');
+    assertTrue(str_contains($prosesPhp, 'COD / Pengantaran Mandiri (Maxim / Grab)') && str_contains($prosesPhp, 'metode_pengambilan_cetak'), 'UI operator proses_pengajuan.php menampilkan pilihan COD / Pengantaran Mandiri (Maxim / Grab)');
 
 } finally {
     // Bersihkan seluruh data uji agar database asli tetap bersih 100%

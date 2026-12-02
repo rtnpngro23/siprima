@@ -2121,10 +2121,10 @@ if (empty($allowed_kecamatan_names)) {
                             $metodeCetakOp = strtolower((string)($opCetakKia['metode_pengambilan'] ?? 'ambil_di_kantor'));
                             $isCodOp = ($metodeCetakOp === 'cod');
                             $lblCetakOp = $stCetakOp === 'selesai_dicetak'
-                                ? ($isCodOp ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD)' : 'Selesai Dicetak (Siap Diambil di Kantor)')
+                                ? ($isCodOp ? 'Selesai Dicetak (Siap Diambil Kurir / Pengantaran Mandiri)' : 'Selesai Dicetak (Siap Diambil di Kantor)')
                                 : ($stCetakOp === 'sedang_dicetak' ? 'Sedang Dicetak' : 'Menunggu Cetak');
                             $lblMetodeOp = $isCodOp
-                                ? '🚚 COD / Pengantaran (Perlu Konfirmasi Petugas)'
+                                ? '🚚 COD / Pengantaran Mandiri (Maxim / Grab)'
                                 : '🏢 Ambil di Kantor (Dukcapil Kab. Gorontalo)';
                             ?>
                             <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;margin-bottom:12px;">
@@ -2142,10 +2142,8 @@ if (empty($allowed_kecamatan_names)) {
                                 </div>
                                 <?php if ($isCodOp): ?>
                                 <div style="margin-top:12px;padding:11px 14px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;font-size:12.5px;color:#78350f;line-height:1.5;">
-                                    <div style="font-weight:700;color:#92400e;margin-bottom:4px;">🚚 Detail Pengantaran (COD) — Perlu Konfirmasi Petugas</div>
-                                    <div><strong>Alamat Tujuan Pengantaran:</strong> <?= esc($opCetakKia['alamat_pengantaran'] ?: '-') ?></div>
-                                    <div><strong>Kontak / HP Penerima:</strong> <?= esc($opCetakKia['kontak_pengantaran'] ?: ($detail_data['no_hp'] ?? '-')) ?></div>
-                                    <div style="margin-top:4px;font-size:11.5px;color:#92400e;">Catatan: Pengantaran belum terhubung ke jasa ekspedisi atau pembayaran otomatis. Petugas harap mengonfirmasi jadwal dan teknis pengantaran secara langsung ke pemohon.</div>
+                                    <div style="font-weight:700;color:#92400e;margin-bottom:4px;">🚚 COD / Pengantaran Mandiri (Maxim / Grab)</div>
+                                    <div>Pemohon memilih mengatur pengantaran sendiri melalui aplikasi pihak ketiga (Maxim atau Grab). Petugas Dukcapil tidak bertugas mengantarkan KIA ataupun memesan kurir — cukup siapkan hasil cetak KIA untuk diambil kurir yang dipesan oleh pemohon.</div>
                                 </div>
                                 <?php else: ?>
                                 <div style="margin-top:12px;padding:9px 13px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;font-size:12px;color:#0c4a6e;">
@@ -2898,7 +2896,7 @@ if (empty($allowed_kecamatan_names)) {
                                                 <?php if ($rCetak !== ''): ?>
                                                     <?php
                                                     $rMetodeCetak = strtolower((string)($row['metode_pengambilan_cetak'] ?? 'ambil_di_kantor'));
-                                                    $rMetodeBadge = ($rMetodeCetak === 'cod') ? '🚚 COD' : '🏢 Kantor';
+                                                    $rMetodeBadge = ($rMetodeCetak === 'cod') ? '🚚 COD Mandiri' : '🏢 Kantor';
                                                     ?>
                                                     <div style="margin-top:4px;">
                                                         <span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:11px;font-weight:700;">🖨️ Cetak: <?= esc(ucwords(str_replace('_', ' ', $rCetak))) ?> &bull; <?= esc($rMetodeBadge) ?></span>

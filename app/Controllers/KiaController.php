@@ -1841,7 +1841,7 @@ final class KiaController
                 'status' => 422,
                 'data' => [
                     'success' => false,
-                    'error' => 'Metode pengambilan hasil cetak KIA wajib dipilih (Ambil di Kantor atau COD / Pengantaran).'
+                    'error' => 'Metode pengambilan hasil cetak KIA wajib dipilih (Ambil di Kantor atau COD / Pengantaran Mandiri).'
                 ]
             ];
         }
@@ -1859,7 +1859,7 @@ final class KiaController
                 $kontakPengantaran
             );
             $msgMetode = ($metodePengambilan === KiaModel::METODE_PENGAMBILAN_COD)
-                ? 'Permintaan cetak kartu fisik KIA dengan metode COD / Pengantaran berhasil diajukan. Pengantaran akan dikonfirmasi oleh petugas.'
+                ? 'Permintaan cetak kartu fisik KIA dengan metode COD / Pengantaran Mandiri berhasil diajukan. Jika kartu sudah selesai dicetak, Anda dapat memesan layanan pengantaran sendiri melalui aplikasi Maxim atau Grab.'
                 : 'Permintaan cetak kartu fisik KIA dengan metode Ambil di Kantor berhasil diajukan dan masuk ke antrean cetak petugas.';
             return [
                 'status' => 201,
