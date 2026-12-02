@@ -10,15 +10,183 @@ use Throwable;
 
 final class KiaModel
 {
-    private bool $pengajuanSchemaChecked = true;
+    private bool $pengajuanSchemaChecked = false;
+
+    public const METODE_PENGAMBILAN_KANTOR = 'ambil_di_kantor';
+    public const METODE_PENGAMBILAN_COD = 'cod';
 
     public function __construct(private mysqli $db)
     {
     }
 
-    // inisialisasi skema (tabel sudah siap)
+    // inisialisasi skema secara idempoten tanpa mengubah data lama
     public function ensurePengajuanSchema(): void
     {
+        if ($this->pengajuanSchemaChecked) {
+            return;
+        }
+        $this->pengajuanSchemaChecked = true;
+        $res = @$this->db->query("SHOW COLUMNS FROM tb_pengajuan_kia LIKE 'survei_wajib'");
+        if ($res && $res->num_rows === 0) {
+            @$this->db->query("ALTER TABLE tb_pengajuan_kia ADD COLUMN survei_wajib TINYINT(1) NOT NULL DEFAULT 0 AFTER alasan_penolakan");
+        }
+    }
+
+    /**
+     * Menentukan ketentuan warna latar belakang pasfoto anak berdasarkan tahun lahir (BUKAN umur atau tahun berjalan):
+     * - Tahun lahir ganjil -> latar belakang merah
+     * - Tahun lahir genap  -> latar belakang biru
+     */
+    public static function getPasfotoBackgroundRequirement(string $tanggalLahir): ?array
+    {
+        $tgl = trim($tanggalLahir);
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $tgl, $m)) {
+            return null;
+        }
+        $year = (int)$m[1];
+        $month = (int)$m[2];
+        $day = (int)$m[3];
+        if ($year < 1900 || !checkdate($month, $day, $year)) {
+            return null;
+        }
+
+        $isOdd = ($year % 2) !== 0;
+        if ($isOdd) {
+            return [
+                'tahun_lahir' => $year,
+                'paritas' => 'ganjil',
+                'warna' => 'merah',
+                'label_warna' => 'Merah',
+                'keterangan' => "Tahun lahir {$year} (ganjil): wajib menggunakan pasfoto berlatar belakang MERAH."
+            ];
+        }
+
+        return [
+            'tahun_lahir' => $year,
+            'paritas' => 'genap',
+            'warna' => 'biru',
+            'label_warna' => 'Biru',
+            'keterangan' => "Tahun lahir {$year} (genap): wajib menggunakan pasfoto berlatar belakang BIRU."
+        ];
+    }
+
+    /**
+     * Validasi paket survei wajib lengkap (Identitas + SKM 9 unsur + SPKP 8 item + SPAK 5 item)
+     * sebelum permohonan KIA baru dapat diselesaikan pengirimannya.
+     */
+    public function validateMandatorySurveiBundle(array $payload): array
+    {
+        $responden = $payload['responden'] ?? null;
+        if (is_string($responden)) {
+            $decodedR = json_decode($responden, true);
+            $responden = is_array($decodedR) ? $decodedR : null;
+        }
+        if (!is_array($responden)) {
+            throw new InvalidArgumentException('Identitas responden survei wajib dilengkapi sebelum mengirim permohonan KIA baru.');
+        }
+
+        $namaLengkap = trim((string)($responden['nama_lengkap'] ?? ''));
+        $noHp = trim((string)($responden['no_hp'] ?? ''));
+        $email = trim((string)($responden['email'] ?? ''));
+        $jk = strtoupper(trim((string)($responden['jenis_kelamin'] ?? '')));
+        $usia = (int)($responden['usia'] ?? 0);
+        $pendidikan = trim((string)($responden['pendidikan'] ?? ''));
+        $pekerjaan = trim((string)($responden['pekerjaan'] ?? ''));
+        $alamat = trim((string)($responden['alamat'] ?? ''));
+
+        if ($namaLengkap === '') {
+            throw new InvalidArgumentException('Nama lengkap responden survei wajib diisi.');
+        }
+        if ($noHp === '' || strlen(preg_replace('/\D+/', '', $noHp)) < 8) {
+            throw new InvalidArgumentException('Nomor HP / WhatsApp responden survei wajib diisi dengan benar.');
+        }
+        if ($email === '') {
+            throw new InvalidArgumentException('Email responden survei wajib diisi.');
+        }
+        if (!in_array($jk, ['L', 'P'], true)) {
+            throw new InvalidArgumentException('Jenis kelamin responden survei wajib dipilih (Laki-Laki atau Perempuan).');
+        }
+        if ($usia < 15 || $usia > 120) {
+            throw new InvalidArgumentException('Usia responden survei wajib diisi (15 - 120 tahun).');
+        }
+        if ($pendidikan === '') {
+            throw new InvalidArgumentException('Pendidikan terakhir responden survei wajib dipilih.');
+        }
+        if ($pekerjaan === '') {
+            throw new InvalidArgumentException('Pekerjaan responden survei wajib diisi.');
+        }
+        if ($alamat === '') {
+            throw new InvalidArgumentException('Alamat responden survei wajib diisi.');
+        }
+
+        $requiredCodes = [
+            'skm'  => ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9'],
+            'spkp' => ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'],
+            'spak' => ['A1', 'A2', 'A3', 'A4', 'A5'],
+        ];
+
+        $normalizedByJenis = [];
+        $saranByJenis = [];
+
+        foreach ($requiredCodes as $jenis => $codes) {
+            $rawJawaban = $payload[$jenis]['jawaban'] ?? $payload['jawaban'][$jenis] ?? null;
+            if (is_string($rawJawaban)) {
+                $decodedJ = json_decode($rawJawaban, true);
+                $rawJawaban = is_array($decodedJ) ? $decodedJ : null;
+            }
+            if (!is_array($rawJawaban) || empty($rawJawaban)) {
+                throw new InvalidArgumentException('Survei wajib ' . strtoupper($jenis) . ' belum diisi. Lengkapi seluruh survei (SKM, SPKP, dan SPAK) terlebih dahulu.');
+            }
+
+            $normalized = [];
+            foreach ($rawJawaban as $k => $v) {
+                if (is_array($v) && isset($v['kode_pertanyaan']) && isset($v['nilai_jawaban'])) {
+                    $kode = strtoupper(trim((string)$v['kode_pertanyaan']));
+                    $nilai = (int)$v['nilai_jawaban'];
+                } else {
+                    $kode = strtoupper(trim((string)$k));
+                    $nilai = (int)$v;
+                }
+                if ($jenis === 'spak' && preg_match('/^K([1-5])$/', $kode, $m)) {
+                    $kode = 'A' . $m[1];
+                }
+                if (!in_array($kode, $codes, true)) {
+                    continue;
+                }
+                $maxScale = ($jenis === 'skm') ? 4 : 6;
+                if ($nilai < 1 || $nilai > $maxScale) {
+                    throw new InvalidArgumentException("Nilai jawaban survei " . strtoupper($jenis) . " ({$kode}) harus berada pada skala 1 sampai {$maxScale}.");
+                }
+                $normalized[$kode] = $nilai;
+            }
+
+            foreach ($codes as $reqCode) {
+                if (!isset($normalized[$reqCode])) {
+                    throw new InvalidArgumentException("Survei " . strtoupper($jenis) . " belum lengkap (pertanyaan {$reqCode} belum dijawab). Mohon lengkapi seluruh survei SKM, SPKP, dan SPAK.");
+                }
+            }
+
+            $normalizedByJenis[$jenis] = $normalized;
+            $rawSaran = $payload[$jenis]['saran'] ?? $payload['saran'][$jenis] ?? '';
+            $saranTrim = trim((string)$rawSaran);
+            $saranByJenis[$jenis] = $saranTrim !== '' ? $saranTrim : null;
+        }
+
+        return [
+            'responden' => [
+                'nama_lengkap' => $namaLengkap,
+                'no_hp' => $noHp,
+                'email' => $email,
+                'jenis_kelamin' => $jk,
+                'usia' => $usia,
+                'pendidikan' => $pendidikan,
+                'pekerjaan' => $pekerjaan,
+                'alamat' => $alamat,
+            ],
+            'jawaban' => $normalizedByJenis,
+            'saran' => $saranByJenis,
+            'tanggal_survei' => !empty($payload['tanggal_survei']) ? trim((string)$payload['tanggal_survei']) : date('Y-m-d'),
+        ];
     }
 
     // bahwa id_desa benar-benar berada pada id_kecamatan yang dipilih
@@ -38,19 +206,34 @@ final class KiaModel
         return $found;
     }
 
-    // pengajuan KIA baru beserta data anak, dokumen, dan riwayat status awal
-    public function createPengajuan(array $dataPengajuan, array $dataAnakList, array $dokumenList, array $actor): array
-    {
+    // pengajuan KIA baru beserta data anak, dokumen, survei wajib (SKM, SPKP, SPAK), dan riwayat status awal
+    public function createPengajuan(
+        array $dataPengajuan,
+        array $dataAnakList,
+        array $dokumenList,
+        array $actor,
+        ?array $mandatorySurveiBundle = null
+    ): array {
         if (empty($dataAnakList)) {
             throw new InvalidArgumentException('Data anak wajib diisi minimal 1 anak.');
+        }
+
+        $this->ensurePengajuanSchema();
+        $this->ensureSurveiSaranColumn();
+
+        $validatedSurvei = null;
+        if ($mandatorySurveiBundle !== null) {
+            $validatedSurvei = $this->validateMandatorySurveiBundle($mandatorySurveiBundle);
         }
 
         $this->db->begin_transaction();
         try {
             // simpan data pengajuan
+            $surveiWajibFlag = ($validatedSurvei !== null) ? 1 : 0;
+            $surveiSelesaiFlag = ($validatedSurvei !== null) ? 1 : 0;
             $sqlPengajuan = "INSERT INTO tb_pengajuan_kia 
-                (id_user, id_kecamatan, id_desa, no_kk, keterangan_permohonan, status, kategori_antrian, versi_aktif, created_at, updated_at) 
-                VALUES (?, ?, ?, ?, ?, 'diajukan', 'Antrian Pengajuan Baru', 1, NOW(), NOW())";
+                (id_user, id_kecamatan, id_desa, no_kk, keterangan_permohonan, status, kategori_antrian, versi_aktif, survei_wajib, survei_wajib_selesai, created_at, updated_at) 
+                VALUES (?, ?, ?, ?, ?, 'diajukan', 'Antrian Pengajuan Baru', 1, ?, ?, NOW(), NOW())";
             
             $stmt = $this->db->prepare($sqlPengajuan);
             if (!$stmt) {
@@ -63,7 +246,7 @@ final class KiaModel
             $noKk = (string)$dataPengajuan['no_kk'];
             $keterangan = (string)$dataPengajuan['keterangan_permohonan'];
 
-            $stmt->bind_param('iiiss', $userId, $idKecamatan, $idDesa, $noKk, $keterangan);
+            $stmt->bind_param('iiissii', $userId, $idKecamatan, $idDesa, $noKk, $keterangan, $surveiWajibFlag, $surveiSelesaiFlag);
             if (!$stmt->execute()) {
                 throw new RuntimeException('Gagal menyimpan pengajuan KIA: ' . $stmt->error);
             }
@@ -121,6 +304,65 @@ final class KiaModel
             }
             $stmtDok->close();
 
+            // 3b. Simpan survei wajib (SKM, SPKP, SPAK) secara atomik dalam transaksi yang sama
+            if ($validatedSurvei !== null) {
+                $resp = $validatedSurvei['responden'];
+                $tanggalSurvei = $validatedSurvei['tanggal_survei'];
+
+                $sqlSurvei = "INSERT INTO tb_survei_kia 
+                    (id_pengajuan, id_user, tanggal_survei, jenis_survei, status, nama_lengkap, no_hp, email, jenis_kelamin, usia, pendidikan, pekerjaan, alamat, saran, waktu_pengisian) 
+                    VALUES (?, ?, ?, ?, 'selesai', ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())";
+                $stmtSurvei = $this->db->prepare($sqlSurvei);
+                if (!$stmtSurvei) {
+                    throw new RuntimeException('Gagal menyiapkan query simpan survei wajib: ' . $this->db->error);
+                }
+
+                $sqlJawab = "INSERT INTO tb_jawaban_survei_kia (id_survei, bagian_survei, kode_pertanyaan, nilai_jawaban, created_at) VALUES (?, ?, ?, ?, NOW())";
+                $stmtJawab = $this->db->prepare($sqlJawab);
+                if (!$stmtJawab) {
+                    $stmtSurvei->close();
+                    throw new RuntimeException('Gagal menyiapkan query jawaban survei wajib: ' . $this->db->error);
+                }
+
+                foreach (['skm', 'spkp', 'spak'] as $jenisSurvei) {
+                    $saranVal = $validatedSurvei['saran'][$jenisSurvei] ?? null;
+                    $stmtSurvei->bind_param(
+                        'iissssssissss',
+                        $idPengajuan,
+                        $userId,
+                        $tanggalSurvei,
+                        $jenisSurvei,
+                        $resp['nama_lengkap'],
+                        $resp['no_hp'],
+                        $resp['email'],
+                        $resp['jenis_kelamin'],
+                        $resp['usia'],
+                        $resp['pendidikan'],
+                        $resp['pekerjaan'],
+                        $resp['alamat'],
+                        $saranVal
+                    );
+                    if (!$stmtSurvei->execute()) {
+                        $stmtJawab->close();
+                        $stmtSurvei->close();
+                        throw new RuntimeException('Gagal menyimpan survei wajib ' . strtoupper($jenisSurvei) . ': ' . $stmtSurvei->error);
+                    }
+                    $idSurvei = (int)$this->db->insert_id;
+
+                    $bagianSurvei = strtoupper($jenisSurvei);
+                    foreach ($validatedSurvei['jawaban'][$jenisSurvei] as $kodeTanya => $nilaiJawab) {
+                        $stmtJawab->bind_param('issi', $idSurvei, $bagianSurvei, $kodeTanya, $nilaiJawab);
+                        if (!$stmtJawab->execute()) {
+                            $stmtJawab->close();
+                            $stmtSurvei->close();
+                            throw new RuntimeException('Gagal menyimpan jawaban survei wajib ' . $bagianSurvei . ': ' . $stmtJawab->error);
+                        }
+                    }
+                }
+                $stmtJawab->close();
+                $stmtSurvei->close();
+            }
+
             // 4. Catat riwayat status / milestone ke tb_permohonan_status_history
             $this->logStatusHistory(
                 sourceTable: 'tb_pengajuan_kia',
@@ -130,7 +372,7 @@ final class KiaModel
                 actorId: (int)($actor['id'] ?? $userId),
                 actorRole: (string)($actor['role'] ?? 'user'),
                 eventType: 'created',
-                meta: ['versi' => 1, 'kategori_antrian' => 'Antrian Pengajuan Baru']
+                meta: ['versi' => 1, 'kategori_antrian' => 'Antrian Pengajuan Baru', 'survei_wajib_selesai' => $surveiSelesaiFlag === 1]
             );
 
             // 5. Kirim notifikasi internal ke pemohon
@@ -166,7 +408,9 @@ final class KiaModel
                 'id_pengajuan' => $idPengajuan,
                 'status' => 'diajukan',
                 'kategori_antrian' => 'Antrian Pengajuan Baru',
-                'versi_aktif' => 1
+                'versi_aktif' => 1,
+                'survei_wajib' => $surveiWajibFlag === 1,
+                'survei_wajib_selesai' => $surveiSelesaiFlag === 1,
             ];
         } catch (Throwable $e) {
             $this->db->rollback();
@@ -245,6 +489,7 @@ final class KiaModel
                     $ak['umur_teks'] = '-';
                 }
             }
+            $ak['pasfoto_background'] = self::getPasfotoBackgroundRequirement($tglStr);
         }
         unset($ak);
 
@@ -1905,7 +2150,7 @@ final class KiaModel
                        COUNT(DISTINCT s.jenis_survei) AS cnt_survei
                 FROM tb_pengajuan_kia p
                 LEFT JOIN tb_survei_kia s ON s.id_pengajuan = p.id AND s.id_user = p.id_user
-                WHERE p.id_user = ? AND p.survei_wajib_selesai = 0
+                WHERE p.id_user = ? AND p.survei_wajib = 1 AND p.survei_wajib_selesai = 0
                 GROUP BY p.id
                 HAVING cnt_survei < 3
                 ORDER BY p.id DESC
@@ -2592,11 +2837,34 @@ final class KiaModel
         ];
     }
 
-    private bool $cetakKiaTablesChecked = true;
+    private bool $cetakKiaTablesChecked = false;
 
-    // inisialisasi tabel cetak
+    // inisialisasi kolom metode pengambilan pada tb_cetak_kia secara idempoten
     public function ensureCetakKiaTables(): void
     {
+        if ($this->cetakKiaTablesChecked) {
+            return;
+        }
+        $this->cetakKiaTablesChecked = true;
+        $colsToAdd = [
+            'metode_pengambilan' => "ALTER TABLE tb_cetak_kia ADD COLUMN metode_pengambilan VARCHAR(30) NOT NULL DEFAULT 'ambil_di_kantor' AFTER status_cetak",
+            'alamat_pengantaran' => "ALTER TABLE tb_cetak_kia ADD COLUMN alamat_pengantaran TEXT NULL AFTER metode_pengambilan",
+            'kontak_pengantaran' => "ALTER TABLE tb_cetak_kia ADD COLUMN kontak_pengantaran VARCHAR(50) NULL AFTER alamat_pengantaran",
+        ];
+        foreach ($colsToAdd as $colName => $alterSql) {
+            $res = @$this->db->query("SHOW COLUMNS FROM tb_cetak_kia LIKE '{$colName}'");
+            if ($res && $res->num_rows === 0) {
+                @$this->db->query($alterSql);
+            }
+        }
+    }
+
+    public static function formatMetodePengambilanLabel(?string $metode): string
+    {
+        return match (strtolower(trim((string)$metode))) {
+            self::METODE_PENGAMBILAN_COD => 'COD / Pengantaran (Perlu Konfirmasi Petugas)',
+            default => 'Ambil di Kantor (Dukcapil Kab. Gorontalo)',
+        };
     }
 
     // status ketersediaan bahan cetak KIA (Blangko KIA, Tinta, Ribbon) beserta riwayat perubahan
@@ -2737,10 +3005,18 @@ final class KiaModel
         }
 
         $statusCetak = (string)$row['status_cetak'];
+        $metodePengambilan = strtolower(trim((string)($row['metode_pengambilan'] ?? self::METODE_PENGAMBILAN_KANTOR)));
+        if (!in_array($metodePengambilan, [self::METODE_PENGAMBILAN_KANTOR, self::METODE_PENGAMBILAN_COD], true)) {
+            $metodePengambilan = self::METODE_PENGAMBILAN_KANTOR;
+        }
+        $row['metode_pengambilan'] = $metodePengambilan;
+        $row['label_metode_pengambilan'] = self::formatMetodePengambilanLabel($metodePengambilan);
         $row['label_status_cetak'] = match ($statusCetak) {
             'menunggu_cetak' => 'Menunggu Cetak',
             'sedang_dicetak' => 'Sedang Dicetak',
-            'selesai_dicetak' => 'Selesai Dicetak (Siap Diambil)',
+            'selesai_dicetak' => $metodePengambilan === self::METODE_PENGAMBILAN_COD
+                ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD)'
+                : 'Selesai Dicetak (Siap Diambil di Kantor)',
             default => ucfirst(str_replace('_', ' ', $statusCetak))
         };
 
@@ -2748,9 +3024,37 @@ final class KiaModel
     }
 
     // mengajukan permintaan cetak fisik KIA (hanya untuk permohonan yang berstatus 'selesai' dan bahan cetak tersedia)
-    public function ajukanCetakKia(int $idPengajuan, int $userId, string $catatanPemohon, array $actor): array
-    {
+    public function ajukanCetakKia(
+        int $idPengajuan,
+        int $userId,
+        string $catatanPemohon,
+        array $actor,
+        string $metodePengambilan = self::METODE_PENGAMBILAN_KANTOR,
+        ?string $alamatPengantaran = null,
+        ?string $kontakPengantaran = null
+    ): array {
         $this->ensureCetakKiaTables();
+
+        $metodePengambilan = strtolower(trim($metodePengambilan));
+        if (!in_array($metodePengambilan, [self::METODE_PENGAMBILAN_KANTOR, self::METODE_PENGAMBILAN_COD], true)) {
+            throw new InvalidArgumentException('Metode pengambilan tidak valid. Pilih Ambil di Kantor atau COD / Pengantaran.');
+        }
+
+        $alamatVal = trim((string)($alamatPengantaran ?? ''));
+        $kontakVal = trim((string)($kontakPengantaran ?? ''));
+
+        if ($metodePengambilan === self::METODE_PENGAMBILAN_COD) {
+            if (mb_strlen($alamatVal) < 10) {
+                throw new InvalidArgumentException('Alamat tujuan pengantaran wajib diisi secara lengkap untuk metode COD / Pengantaran.');
+            }
+            $digitsKontak = preg_replace('/\D+/', '', $kontakVal);
+            if ($kontakVal === '' || strlen((string)$digitsKontak) < 8) {
+                throw new InvalidArgumentException('Nomor kontak / HP penerima wajib diisi dengan benar untuk metode COD / Pengantaran.');
+            }
+        } else {
+            $alamatVal = null;
+            $kontakVal = null;
+        }
 
         $stmtP = $this->db->prepare("SELECT id, id_user, id_kecamatan, no_kk, status, dokumen_kia_pdf FROM tb_pengajuan_kia WHERE id = ?");
         $stmtP->bind_param('i', $idPengajuan);
@@ -2784,50 +3088,72 @@ final class KiaModel
 
         $catatanPemohon = trim($catatanPemohon);
         $catatanVal = $catatanPemohon !== '' ? $catatanPemohon : null;
+        $labelMetode = self::formatMetodePengambilanLabel($metodePengambilan);
 
         $this->db->begin_transaction();
         try {
             $stmtIns = $this->db->prepare("INSERT INTO tb_cetak_kia
-                (id_pengajuan, id_user, status_cetak, catatan_pemohon, requested_at, updated_at)
-                VALUES (?, ?, 'menunggu_cetak', ?, NOW(), NOW())");
+                (id_pengajuan, id_user, status_cetak, metode_pengambilan, alamat_pengantaran, kontak_pengantaran, catatan_pemohon, requested_at, updated_at)
+                VALUES (?, ?, 'menunggu_cetak', ?, ?, ?, ?, NOW(), NOW())");
             if (!$stmtIns) {
                 throw new RuntimeException('Gagal menyiapkan query permintaan cetak KIA: ' . $this->db->error);
             }
-            $stmtIns->bind_param('iis', $idPengajuan, $userId, $catatanVal);
+            $stmtIns->bind_param('iissss', $idPengajuan, $userId, $metodePengambilan, $alamatVal, $kontakVal, $catatanVal);
             if (!$stmtIns->execute()) {
                 throw new RuntimeException('Gagal menyimpan permintaan cetak KIA: ' . $stmtIns->error);
             }
             $cetakId = (int)$this->db->insert_id;
             $stmtIns->close();
 
+            $alasanHist = "Permintaan cetak fisik KIA ({$labelMetode})";
+            if ($metodePengambilan === self::METODE_PENGAMBILAN_COD && $alamatVal !== null) {
+                $alasanHist .= " - Alamat: {$alamatVal} (Kontak: {$kontakVal})";
+            }
+            if ($catatanVal !== null) {
+                $alasanHist .= " | Catatan: {$catatanVal}";
+            }
+
             // Catat riwayat di tb_permohonan_status_history tanpa mengubah status utama pengajuan ('selesai')
             $this->logStatusHistory(
                 sourceTable: 'tb_pengajuan_kia',
                 permohonanId: $idPengajuan,
                 status: 'selesai',
-                alasan: $catatanVal !== null ? "Permintaan cetak fisik KIA: {$catatanVal}" : 'Pemohon mengajukan pencetakan kartu fisik KIA',
+                alasan: $alasanHist,
                 actorId: (int)($actor['id'] ?? $userId),
                 actorRole: (string)($actor['role'] ?? 'user'),
                 eventType: 'cetak_kia_diajukan',
-                meta: ['id_cetak' => $cetakId, 'status_cetak' => 'menunggu_cetak']
+                meta: [
+                    'id_cetak' => $cetakId,
+                    'status_cetak' => 'menunggu_cetak',
+                    'metode_pengambilan' => $metodePengambilan,
+                    'alamat_pengantaran' => $alamatVal,
+                    'kontak_pengantaran' => $kontakVal,
+                ]
             );
 
             // Notifikasi ke pemohon
+            $pesanPemohon = $metodePengambilan === self::METODE_PENGAMBILAN_COD
+                ? "Permintaan cetak fisik KIA (No. KK: {$pRow['no_kk']}) dengan metode COD / Pengantaran telah masuk ke antrean cetak petugas. Pengantaran akan dikonfirmasi lebih lanjut oleh petugas."
+                : "Permintaan cetak fisik KIA (No. KK: {$pRow['no_kk']}) dengan metode Ambil di Kantor Dukcapil Kabupaten Gorontalo telah masuk ke antrean cetak petugas.";
             $this->kirimNotifikasi(
                 userId: $userId,
                 judul: 'Permintaan Cetak KIA Terkirim',
-                pesan: "Permintaan cetak fisik KIA (No. KK: {$pRow['no_kk']}) telah masuk ke antrean cetak petugas.",
+                pesan: $pesanPemohon,
                 tipe: 'info',
                 permohonanId: $idPengajuan,
                 targetUrl: "user/status_permohonan.php"
             );
 
             // Notifikasi ke operator kecamatan terkait
+            $pesanOp = "Pemohon mengajukan pencetakan kartu fisik KIA untuk permohonan #{$idPengajuan} (No. KK: {$pRow['no_kk']}) — Metode: {$labelMetode}.";
+            if ($metodePengambilan === self::METODE_PENGAMBILAN_COD && $alamatVal !== null) {
+                $pesanOp .= " Alamat tujuan: {$alamatVal} | Kontak: {$kontakVal}.";
+            }
             $this->notifyOperatorsByKecamatan(
                 idKecamatan: (int)($pRow['id_kecamatan'] ?? 0),
                 permohonanId: $idPengajuan,
                 judul: 'Permintaan Cetak Fisik KIA Baru',
-                pesan: "Pemohon mengajukan pencetakan kartu fisik KIA untuk permohonan #{$idPengajuan} (No. KK: {$pRow['no_kk']}).",
+                pesan: $pesanOp,
                 tipe: 'info'
             );
 
@@ -2837,6 +3163,10 @@ final class KiaModel
                 'id' => $cetakId,
                 'id_pengajuan' => $idPengajuan,
                 'status_cetak' => 'menunggu_cetak',
+                'metode_pengambilan' => $metodePengambilan,
+                'label_metode_pengambilan' => $labelMetode,
+                'alamat_pengantaran' => $alamatVal,
+                'kontak_pengantaran' => $kontakVal,
                 'label_status_cetak' => 'Menunggu Cetak'
             ];
         } catch (Throwable $e) {
@@ -2928,10 +3258,14 @@ final class KiaModel
             }
             $stmtUp->close();
 
+            $metodeCetak = strtolower(trim((string)($existing['metode_pengambilan'] ?? self::METODE_PENGAMBILAN_KANTOR)));
+
             // Log ke history
             $histAlasan = match ($statusCetakBaru) {
                 'sedang_dicetak' => 'Kartu fisik KIA sedang dicetak oleh petugas' . ($catatanOperator !== '' ? ": {$catatanOperator}" : ''),
-                'selesai_dicetak' => 'Kartu fisik KIA selesai dicetak dan siap diambil' . ($catatanOperator !== '' ? ": {$catatanOperator}" : ''),
+                'selesai_dicetak' => ($metodeCetak === self::METODE_PENGAMBILAN_COD
+                    ? 'Kartu fisik KIA selesai dicetak (metode COD / Pengantaran, menunggu konfirmasi petugas)'
+                    : 'Kartu fisik KIA selesai dicetak dan siap diambil di kantor') . ($catatanOperator !== '' ? ": {$catatanOperator}" : ''),
                 default => 'Status cetak fisik KIA dikembalikan ke Menunggu Cetak'
             };
 
@@ -2943,7 +3277,7 @@ final class KiaModel
                 actorId: (int)($actorId ?? 0),
                 actorRole: (string)($actor['role'] ?? 'operator'),
                 eventType: 'cetak_kia_' . $statusCetakBaru,
-                meta: ['status_cetak' => $statusCetakBaru, 'catatan_operator' => $catatanVal]
+                meta: ['status_cetak' => $statusCetakBaru, 'metode_pengambilan' => $metodeCetak, 'catatan_operator' => $catatanVal]
             );
 
             // Kirim notifikasi ke pemohon
@@ -2959,7 +3293,9 @@ final class KiaModel
                         targetUrl: "user/status_permohonan.php"
                     );
                 } elseif ($statusCetakBaru === 'selesai_dicetak') {
-                    $pesanSelesai = "Kartu fisik KIA Anda (No. KK: {$pRow['no_kk']}) telah selesai dicetak dan siap diambil di kantor pelayanan.";
+                    $pesanSelesai = $metodeCetak === self::METODE_PENGAMBILAN_COD
+                        ? "Kartu fisik KIA Anda (No. KK: {$pRow['no_kk']}) telah selesai dicetak. Pengantaran (COD) ke alamat tujuan akan dikonfirmasi oleh petugas Dukcapil."
+                        : "Kartu fisik KIA Anda (No. KK: {$pRow['no_kk']}) telah selesai dicetak dan siap diambil langsung di Kantor Dukcapil Kabupaten Gorontalo.";
                     if ($catatanOperator !== '') {
                         $pesanSelesai .= " Catatan petugas: {$catatanOperator}";
                     }
@@ -2978,11 +3314,14 @@ final class KiaModel
 
             // Notifikasi WhatsApp KHUSUS Pemohon setelah transaksi DB berhasil commit
             if ($ownerId > 0 && $statusCetakBaru === 'selesai_dicetak') {
+                $waPesanCetak = $metodeCetak === self::METODE_PENGAMBILAN_COD
+                    ? "Halo {NAMA}, hasil cetak KIA Anda (#{$idPengajuan}) telah selesai dicetak. Petugas Dukcapil Kabupaten Gorontalo akan mengonfirmasi pengantaran (COD) ke alamat tujuan Anda."
+                    : "Halo {NAMA}, hasil cetak KIA Anda (#{$idPengajuan}) sudah siap diambil. Silakan datang ke kantor Dinas Kependudukan dan Pencatatan Sipil Kabupaten Gorontalo untuk melakukan pengambilan.";
                 $this->sendWhatsAppToPemohon(
                     userId: $ownerId,
                     permohonanId: $idPengajuan,
                     eventType: 'kia_selesai_dicetak',
-                    pesan: "Halo {NAMA}, hasil cetak KIA Anda (#{$idPengajuan}) sudah siap diambil. Silakan datang ke kantor Dinas Kependudukan dan Pencatatan Sipil Kabupaten Gorontalo untuk melakukan pengambilan."
+                    pesan: $waPesanCetak
                 );
             }
 
@@ -3052,10 +3391,18 @@ final class KiaModel
 
         foreach ($rows as &$r) {
             $sc = (string)$r['status_cetak'];
+            $mp = strtolower(trim((string)($r['metode_pengambilan'] ?? self::METODE_PENGAMBILAN_KANTOR)));
+            if (!in_array($mp, [self::METODE_PENGAMBILAN_KANTOR, self::METODE_PENGAMBILAN_COD], true)) {
+                $mp = self::METODE_PENGAMBILAN_KANTOR;
+            }
+            $r['metode_pengambilan'] = $mp;
+            $r['label_metode_pengambilan'] = self::formatMetodePengambilanLabel($mp);
             $r['label_status_cetak'] = match ($sc) {
                 'menunggu_cetak' => 'Menunggu Cetak',
                 'sedang_dicetak' => 'Sedang Dicetak',
-                'selesai_dicetak' => 'Selesai Dicetak (Siap Diambil)',
+                'selesai_dicetak' => $mp === self::METODE_PENGAMBILAN_COD
+                    ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD)'
+                    : 'Selesai Dicetak (Siap Diambil di Kantor)',
                 default => ucfirst(str_replace('_', ' ', $sc))
             };
         }

@@ -305,6 +305,23 @@ final class KiaController
             }
         }
 
+        // 4. Validasi survei wajib (SKM, SPKP, SPAK) untuk permohonan KIA baru
+        $rawSurvei = $input['survei_wajib'] ?? null;
+        if (is_string($rawSurvei)) {
+            $decodedSurvei = json_decode($rawSurvei, true);
+            $rawSurvei = is_array($decodedSurvei) ? $decodedSurvei : null;
+        }
+        $validatedSurvei = null;
+        if (!is_array($rawSurvei) || empty($rawSurvei)) {
+            $errors['survei'] = 'Survei wajib (SKM, SPKP, dan SPAK) harus dilengkapi sebelum permohonan KIA baru dapat dikirim.';
+        } else {
+            try {
+                $validatedSurvei = $this->model->validateMandatorySurveiBundle($rawSurvei);
+            } catch (InvalidArgumentException $eSurvei) {
+                $errors['survei'] = $eSurvei->getMessage();
+            }
+        }
+
         if (!empty($errors)) {
             // Hapus file yang sempat tersimpan jika validasi gagal
             $this->cleanDirectory($targetDir);
@@ -328,17 +345,18 @@ final class KiaController
                 'keterangan_permohonan' => $keterangan
             ];
 
-            $result = $this->model->createPengajuan($dataPengajuan, $anakList, $dokumenList, $actor);
+            $result = $this->model->createPengajuan($dataPengajuan, $anakList, $dokumenList, $actor, $validatedSurvei);
 
             return [
                 'status' => 201,
                 'data' => [
                     'success' => true,
-                    'message' => 'Pengajuan KIA berhasil dikirim.',
+                    'message' => 'Pengajuan KIA dan survei pelayanan (SKM, SPKP, SPAK) berhasil dikirim.',
                     'data' => $result
                 ]
             ];
         } catch (\Throwable $e) {
+
             $this->cleanDirectory($targetDir);
             return [
                 'status' => 500,
@@ -1817,14 +1835,37 @@ final class KiaController
         }
 
         $catatanPemohon = trim((string)($input['catatan_pemohon'] ?? ''));
+        $metodePengambilan = strtolower(trim((string)($input['metode_pengambilan'] ?? '')));
+        if ($metodePengambilan === '') {
+            return [
+                'status' => 422,
+                'data' => [
+                    'success' => false,
+                    'error' => 'Metode pengambilan hasil cetak KIA wajib dipilih (Ambil di Kantor atau COD / Pengantaran).'
+                ]
+            ];
+        }
+        $alamatPengantaran = isset($input['alamat_pengantaran']) ? trim((string)$input['alamat_pengantaran']) : null;
+        $kontakPengantaran = isset($input['kontak_pengantaran']) ? trim((string)$input['kontak_pengantaran']) : null;
 
         try {
-            $res = $this->model->ajukanCetakKia($idPengajuan, (int)$actor['id'], $catatanPemohon, $actor);
+            $res = $this->model->ajukanCetakKia(
+                $idPengajuan,
+                (int)$actor['id'],
+                $catatanPemohon,
+                $actor,
+                $metodePengambilan,
+                $alamatPengantaran,
+                $kontakPengantaran
+            );
+            $msgMetode = ($metodePengambilan === KiaModel::METODE_PENGAMBILAN_COD)
+                ? 'Permintaan cetak kartu fisik KIA dengan metode COD / Pengantaran berhasil diajukan. Pengantaran akan dikonfirmasi oleh petugas.'
+                : 'Permintaan cetak kartu fisik KIA dengan metode Ambil di Kantor berhasil diajukan dan masuk ke antrean cetak petugas.';
             return [
                 'status' => 201,
                 'data' => [
                     'success' => true,
-                    'message' => 'Permintaan cetak kartu fisik KIA berhasil diajukan dan masuk ke antrean cetak petugas.',
+                    'message' => $msgMetode,
                     'data' => $res
                 ]
             ];

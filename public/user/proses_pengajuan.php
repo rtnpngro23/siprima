@@ -439,14 +439,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         require_once __DIR__ . '/../../app/Controllers/KiaController.php';
         $kiaModelOp = new \Siprima\Models\KiaModel($koneksi);
         $kiaCtrlOp = new \Siprima\Controllers\KiaController($kiaModelOp, $koneksi);
-        $prevRowKia = $kiaModelOp->getPengajuanById($kiaId);
+        $kiaId = (int)($_POST['id_pengajuan'] ?? $_POST['id'] ?? 0);
+        $prevRowKia = $kiaId > 0 ? $kiaModelOp->getPengajuanById($kiaId) : null;
         $prevStatusKia = strtolower((string)($prevRowKia['pengajuan']['status'] ?? ''));
         $actorOp = [
             'id' => (int)($_SESSION['id_user'] ?? 0),
             'role' => (string)($_SESSION['role'] ?? 'operator'),
             'nama' => (string)($_SESSION['nama'] ?? 'Operator')
         ];
-        $kiaId = (int)($_POST['id_pengajuan'] ?? $_POST['id'] ?? 0);
         $subAction = match($_POST['action']) {
             'kia_koreksi_anak' => 'koreksi_anak',
             'kia_koreksi_mapping' => 'koreksi_mapping',
@@ -1026,11 +1026,11 @@ if (!isset($_GET['detail_id'])) {
             $last_update_select = $has_updated_at ? "t.updated_at" : $created_expr;
 
             if ($table === 'tb_pengajuan_kia') {
-                $query = "SELECT t.id, {$created_expr} AS created_at, {$last_update_select} AS updated_at, LOWER(t.status) AS status, kc.nama_kecamatan, ds.nama_desa, COALESCE((SELECT GROUP_CONCAT(a.nama_anak SEPARATOR ', ') FROM tb_anak_kia a WHERE a.id_pengajuan = t.id), t.no_kk) AS title, (SELECT COUNT(*) FROM tb_anak_kia a2 WHERE a2.id_pengajuan = t.id) AS jumlah_anak, t.resubmitted_at, t.id_user, COALESCE(t.versi_aktif, 1) AS versi_aktif, COALESCE(t.kategori_antrian, 'reguler') AS kategori_antrian, (SELECT ck.status_cetak FROM tb_cetak_kia ck WHERE ck.id_pengajuan = t.id ORDER BY ck.id DESC LIMIT 1) AS status_cetak_kia, (SELECT COUNT(*) FROM tb_laporan_kesalahan_kia lk WHERE lk.id_pengajuan = t.id AND lk.status NOT IN ('selesai','selesai_dikoreksi')) AS laporan_aktif_count, '{$table}' AS table_name, '{$config['jenis']}' AS jenis FROM `tb_pengajuan_kia` t LEFT JOIN tb_kecamatan kc ON kc.id = t.id_kecamatan LEFT JOIN tb_desa ds ON ds.id = t.id_desa WHERE 1=1";
+                $query = "SELECT t.id, {$created_expr} AS created_at, {$last_update_select} AS updated_at, LOWER(t.status) AS status, kc.nama_kecamatan, ds.nama_desa, COALESCE((SELECT GROUP_CONCAT(a.nama_anak SEPARATOR ', ') FROM tb_anak_kia a WHERE a.id_pengajuan = t.id), t.no_kk) AS title, (SELECT COUNT(*) FROM tb_anak_kia a2 WHERE a2.id_pengajuan = t.id) AS jumlah_anak, t.resubmitted_at, t.id_user, COALESCE(t.versi_aktif, 1) AS versi_aktif, COALESCE(t.kategori_antrian, 'reguler') AS kategori_antrian, (SELECT ck.status_cetak FROM tb_cetak_kia ck WHERE ck.id_pengajuan = t.id ORDER BY ck.id DESC LIMIT 1) AS status_cetak_kia, (SELECT ck.metode_pengambilan FROM tb_cetak_kia ck WHERE ck.id_pengajuan = t.id ORDER BY ck.id DESC LIMIT 1) AS metode_pengambilan_cetak, (SELECT COUNT(*) FROM tb_laporan_kesalahan_kia lk WHERE lk.id_pengajuan = t.id AND lk.status NOT IN ('selesai','selesai_dikoreksi')) AS laporan_aktif_count, '{$table}' AS table_name, '{$config['jenis']}' AS jenis FROM `tb_pengajuan_kia` t LEFT JOIN tb_kecamatan kc ON kc.id = t.id_kecamatan LEFT JOIN tb_desa ds ON ds.id = t.id_desa WHERE 1=1";
             } else {
             $query = "SELECT t.id, {$created_expr} AS created_at, {$last_update_select} AS updated_at, t.status, t.nama_kecamatan, t.nama_desa, 
                              t.{$config['title_field']} AS title, t.id_user,
-                             1 AS versi_aktif, 'reguler' AS kategori_antrian, 0 AS jumlah_anak, NULL AS resubmitted_at, NULL AS status_cetak_kia, 0 AS laporan_aktif_count,
+                             1 AS versi_aktif, 'reguler' AS kategori_antrian, 0 AS jumlah_anak, NULL AS resubmitted_at, NULL AS status_cetak_kia, NULL AS metode_pengambilan_cetak, 0 AS laporan_aktif_count,
                              '{$table}' AS table_name,
                              '{$config['jenis']}' AS jenis
                       FROM `{$table}` t
@@ -1740,6 +1740,19 @@ if (empty($allowed_kecamatan_names)) {
                                             </span>
                                         </div>
                                     </div>
+                                    <?php $bgReqOp = \Siprima\Models\KiaModel::getPasfotoBackgroundRequirement((string)($anakRow['tanggal_lahir'] ?? '')); ?>
+                                    <?php if ($bgReqOp !== null): ?>
+                                    <div class="detail-row">
+                                        <div class="detail-label">Ketentuan Latar Pasfoto</div>
+                                        <div class="detail-value">
+                                            <?php $isMerahOp = ($bgReqOp['warna'] === 'merah'); ?>
+                                            <span style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-weight:700;font-size:12px;background:<?= $isMerahOp ? '#fef2f2;color:#991b1b;border:1px solid #fca5a5;' : '#eff6ff;color:#1e40af;border:1px solid #93c5fd;' ?>">
+                                                <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:<?= $isMerahOp ? '#dc2626' : '#2563eb' ?>;"></span>
+                                                Latar <?= esc($bgReqOp['label_warna']) ?> (Tahun Lahir <?= (int)$bgReqOp['tahun_lahir'] ?> — <?= ucfirst($bgReqOp['paritas']) ?>)
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <?php endif; ?>
                                     <div style="margin-top:6px;">
                                         <button type="button" onclick="var f=document.getElementById('formKoreksiAnak_<?= (int)$anakRow['id'] ?>');f.style.display=(f.style.display==='none'?'block':'none');" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">&#9998; Koreksi Data Anak ke-<?= ($idxA + 1) ?></button>
                                         <form id="formKoreksiAnak_<?= (int)$anakRow['id'] ?>" method="POST" style="display:none;margin-top:8px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
@@ -2105,15 +2118,40 @@ if (empty($allowed_kecamatan_names)) {
                         <?php if ($opCetakKia): ?>
                             <?php
                             $stCetakOp = strtolower((string)($opCetakKia['status_cetak'] ?? 'menunggu_cetak'));
-                            $lblCetakOp = $stCetakOp === 'selesai_dicetak' ? 'Selesai Dicetak (Siap Diambil)' : ($stCetakOp === 'sedang_dicetak' ? 'Sedang Dicetak' : 'Menunggu Cetak');
+                            $metodeCetakOp = strtolower((string)($opCetakKia['metode_pengambilan'] ?? 'ambil_di_kantor'));
+                            $isCodOp = ($metodeCetakOp === 'cod');
+                            $lblCetakOp = $stCetakOp === 'selesai_dicetak'
+                                ? ($isCodOp ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD)' : 'Selesai Dicetak (Siap Diambil di Kantor)')
+                                : ($stCetakOp === 'sedang_dicetak' ? 'Sedang Dicetak' : 'Menunggu Cetak');
+                            $lblMetodeOp = $isCodOp
+                                ? '🚚 COD / Pengantaran (Perlu Konfirmasi Petugas)'
+                                : '🏢 Ambil di Kantor (Dukcapil Kab. Gorontalo)';
                             ?>
                             <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;margin-bottom:12px;">
                                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:13px;">
                                     <div><strong>Status Cetak Saat Ini:</strong><br><span style="font-weight:700;color:#0284c7;"><?= esc($lblCetakOp) ?></span></div>
+                                    <div>
+                                        <strong>Metode Pengambilan:</strong><br>
+                                        <span style="display:inline-block;margin-top:2px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:<?= $isCodOp ? '#fef3c7;color:#92400e;border:1px solid #fcd34d;' : '#e0f2fe;color:#0369a1;border:1px solid #bae6fd;' ?>">
+                                            <?= esc($lblMetodeOp) ?>
+                                        </span>
+                                    </div>
                                     <div><strong>Tanggal Permohonan Cetak:</strong><br><?= esc($opCetakKia['requested_at'] ?? '-') ?></div>
                                     <div><strong>Catatan Pemohon:</strong><br><?= esc($opCetakKia['catatan_pemohon'] ?: '-') ?></div>
                                     <div><strong>Dokumen PDF KIA Terkait:</strong><br><a href="kia.php?action=download_pdf&amp;id=<?= (int)$detail_data['id'] ?>" style="color:#16a34a;font-weight:700;text-decoration:underline;">&#11015; Unduh PDF KIA</a></div>
                                 </div>
+                                <?php if ($isCodOp): ?>
+                                <div style="margin-top:12px;padding:11px 14px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;font-size:12.5px;color:#78350f;line-height:1.5;">
+                                    <div style="font-weight:700;color:#92400e;margin-bottom:4px;">🚚 Detail Pengantaran (COD) — Perlu Konfirmasi Petugas</div>
+                                    <div><strong>Alamat Tujuan Pengantaran:</strong> <?= esc($opCetakKia['alamat_pengantaran'] ?: '-') ?></div>
+                                    <div><strong>Kontak / HP Penerima:</strong> <?= esc($opCetakKia['kontak_pengantaran'] ?: ($detail_data['no_hp'] ?? '-')) ?></div>
+                                    <div style="margin-top:4px;font-size:11.5px;color:#92400e;">Catatan: Pengantaran belum terhubung ke jasa ekspedisi atau pembayaran otomatis. Petugas harap mengonfirmasi jadwal dan teknis pengantaran secara langsung ke pemohon.</div>
+                                </div>
+                                <?php else: ?>
+                                <div style="margin-top:12px;padding:9px 13px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;font-size:12px;color:#0c4a6e;">
+                                    <strong>🏢 Pengambilan di Kantor:</strong> Pemohon memilih mengambil hasil cetak kartu fisik KIA secara langsung di Kantor Dukcapil Kabupaten Gorontalo.
+                                </div>
+                                <?php endif; ?>
                             </div>
                         <?php else: ?>
                             <div style="background:#ffffff;border:1px dashed #94a3b8;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#475569;">
@@ -2858,7 +2896,13 @@ if (empty($allowed_kecamatan_names)) {
                                                     <div style="margin-top:4px;"><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;font-size:11px;font-weight:600;">🆕 Baru (V1) &bull; <?= (int)($row['jumlah_anak'] ?? 0) ?> Anak</span></div>
                                                 <?php endif; ?>
                                                 <?php if ($rCetak !== ''): ?>
-                                                    <div style="margin-top:4px;"><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:11px;font-weight:700;">🖨️ Cetak: <?= esc(ucwords(str_replace('_', ' ', $rCetak))) ?></span></div>
+                                                    <?php
+                                                    $rMetodeCetak = strtolower((string)($row['metode_pengambilan_cetak'] ?? 'ambil_di_kantor'));
+                                                    $rMetodeBadge = ($rMetodeCetak === 'cod') ? '🚚 COD' : '🏢 Kantor';
+                                                    ?>
+                                                    <div style="margin-top:4px;">
+                                                        <span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:11px;font-weight:700;">🖨️ Cetak: <?= esc(ucwords(str_replace('_', ' ', $rCetak))) ?> &bull; <?= esc($rMetodeBadge) ?></span>
+                                                    </div>
                                                 <?php endif; ?>
                                                 <?php if ((int)($row['laporan_aktif_count'] ?? 0) > 0): ?>
                                                     <div style="margin-top:4px;"><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-size:11px;font-weight:700;">⚠️ <?= (int)$row['laporan_aktif_count'] ?> Laporan Kesalahan</span></div>

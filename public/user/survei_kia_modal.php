@@ -429,7 +429,7 @@ $modalLikert6Labels = [
         <p id="kiaSurveiPopupSubtitle">Partisipasi Anda sangat berarti untuk evaluasi dan peningkatan kualitas pelayanan KIA (SKM, SPKP, SPAK)</p>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-        <span style="background:rgba(255,255,255,0.2); color:#ffffff; padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:600; white-space:nowrap;">Evaluasi Pelayanan</span>
+        <span id="kiaSurveiHeaderBadge" style="background:rgba(255,255,255,0.2); color:#ffffff; padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:600; white-space:nowrap;">Evaluasi Pelayanan</span>
         <button type="button" class="kia-survei-close-btn" onclick="closeKiaSurveiModal()" aria-label="Tutup Pop-up Survei" title="Tutup Survei">&times;</button>
       </div>
     </div>
@@ -662,6 +662,9 @@ $modalLikert6Labels = [
   let ksRespondenCache = null;
   let ksReloadAfterFinish = false;
   let ksIsCompleted = false;
+  let ksPreSubmitMode = false;
+  let ksPreSubmitCallback = null;
+  let ksPreSubmitButtonLabel = 'Simpan Survei & Lanjutkan ✓';
 
   function showKsAlert(msg, isError = true) {
     const el = document.getElementById('ksModalAlert');
@@ -680,7 +683,58 @@ $modalLikert6Labels = [
     if (el) el.style.display = 'none';
   }
 
+  function openKiaSurveiModalForNewSubmission(onCompleteCallback, opts = {}) {
+    ksPreSubmitMode = true;
+    ksPreSubmitCallback = typeof onCompleteCallback === 'function' ? onCompleteCallback : null;
+    ksPreSubmitButtonLabel = (opts && opts.submitLabel) ? String(opts.submitLabel) : 'Simpan Survei & Lanjutkan ✓';
+    ksReloadAfterFinish = false;
+    ksIsCompleted = false;
+
+    const titleEl = document.getElementById('kiaSurveiPopupTitle');
+    const subEl = document.getElementById('kiaSurveiPopupSubtitle');
+    const badgeEl = document.getElementById('kiaSurveiHeaderBadge');
+    const closeAltBtn = document.getElementById('ksBtnCloseAlt');
+    const submitBtn = document.getElementById('ksBtnSubmit');
+    if (titleEl) titleEl.textContent = '📋 Survei Wajib Pelayanan KIA (SKM, SPKP, SPAK)';
+    if (subEl) subEl.textContent = 'Lengkapi seluruh survei (SKM, SPKP, dan SPAK) terlebih dahulu untuk menyelesaikan pengiriman permohonan KIA baru.';
+    if (badgeEl) {
+      badgeEl.textContent = 'Wajib Sebelum Kirim';
+      badgeEl.style.background = 'rgba(254, 226, 226, 0.25)';
+    }
+    if (closeAltBtn) closeAltBtn.textContent = 'Kembali ke Formulir';
+    if (submitBtn) submitBtn.textContent = ksPreSubmitButtonLabel;
+
+    hideKsAlert();
+    document.getElementById('ksModalTabs').style.display = 'flex';
+    document.getElementById('ksModalFooter').style.display = 'flex';
+    document.getElementById('ksStepPaneSuccess').style.display = 'none';
+    switchKsModalStep(1, true);
+
+    if (opts && opts.infoMessage) {
+      showKsAlert(String(opts.infoMessage), true);
+    }
+
+    const overlay = document.getElementById('kiaSurveiPopupOverlay');
+    if (overlay) overlay.style.display = 'flex';
+  }
+
   async function openKiaSurveiModal(idPengajuan, reloadOnComplete = false) {
+    ksPreSubmitMode = false;
+    ksPreSubmitCallback = null;
+    const titleEl = document.getElementById('kiaSurveiPopupTitle');
+    const subEl = document.getElementById('kiaSurveiPopupSubtitle');
+    const badgeEl = document.getElementById('kiaSurveiHeaderBadge');
+    const closeAltBtn = document.getElementById('ksBtnCloseAlt');
+    const submitBtn = document.getElementById('ksBtnSubmit');
+    if (titleEl) titleEl.textContent = '🌟 Survei Kepuasan Pelayanan KIA';
+    if (subEl) subEl.textContent = 'Partisipasi Anda sangat berarti untuk evaluasi dan peningkatan kualitas pelayanan KIA (SKM, SPKP, SPAK)';
+    if (badgeEl) {
+      badgeEl.textContent = 'Evaluasi Pelayanan';
+      badgeEl.style.background = 'rgba(255,255,255,0.2)';
+    }
+    if (closeAltBtn) closeAltBtn.textContent = 'Tutup / Nanti Saja';
+    if (submitBtn) submitBtn.textContent = 'Kirim Survei ✓';
+
     const targetId = idPengajuan ? parseInt(idPengajuan, 10) : parseInt(document.getElementById('ks_id_pengajuan').value, 10);
     if (!targetId || targetId <= 0) {
       return;
@@ -887,7 +941,7 @@ $modalLikert6Labels = [
     const btnNext = document.getElementById('ksBtnNext');
     const btnSubmit = document.getElementById('ksBtnSubmit');
 
-    if (btnHome) btnHome.style.display = (targetStep === 1) ? 'inline-block' : 'none';
+    if (btnHome) btnHome.style.display = (targetStep === 1 && !ksPreSubmitMode) ? 'inline-block' : 'none';
     if (btnCloseAlt) btnCloseAlt.style.display = (targetStep === 1) ? 'inline-block' : 'none';
     if (btnPrev) {
       btnPrev.style.display = (targetStep > 1) ? 'inline-block' : 'none';
@@ -925,11 +979,6 @@ $modalLikert6Labels = [
 
   async function submitKsModalSurvei() {
     hideKsAlert();
-    const idPengajuan = parseInt(document.getElementById('ks_id_pengajuan').value, 10);
-    if (!idPengajuan || idPengajuan <= 0) {
-      showKsAlert('ID Permohonan KIA tidak valid.');
-      return;
-    }
 
     const responden = validateKsIdentity();
     if (!responden) {
@@ -950,6 +999,36 @@ $modalLikert6Labels = [
     if (Object.keys(ksAnswers.spak).length < 5) {
       switchKsModalStep(4, true);
       showKsAlert('Mohon lengkapi seluruh 5 pernyataan SPAK.');
+      return;
+    }
+
+    if (ksPreSubmitMode) {
+      const surveiBundle = {
+        responden: responden,
+        skm: {
+          jawaban: Object.assign({}, ksAnswers.skm),
+          saran: (document.getElementById('ks_saran_skm').value || '').trim()
+        },
+        spkp: {
+          jawaban: Object.assign({}, ksAnswers.spkp),
+          saran: (document.getElementById('ks_saran_spkp').value || '').trim()
+        },
+        spak: {
+          jawaban: Object.assign({}, ksAnswers.spak),
+          saran: (document.getElementById('ks_saran_spak').value || '').trim()
+        }
+      };
+      ksIsCompleted = true;
+      closeKiaSurveiModal();
+      if (typeof ksPreSubmitCallback === 'function') {
+        ksPreSubmitCallback(surveiBundle);
+      }
+      return;
+    }
+
+    const idPengajuan = parseInt(document.getElementById('ks_id_pengajuan').value, 10);
+    if (!idPengajuan || idPengajuan <= 0) {
+      showKsAlert('ID Permohonan KIA tidak valid.');
       return;
     }
 

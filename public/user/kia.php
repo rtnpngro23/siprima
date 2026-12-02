@@ -523,6 +523,109 @@ if ($selectedKecamatan > 0) {
       border-radius: 4px;
       border: 1px solid #94a3b8;
     }
+    .kia-pasfoto-bg-guide {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      margin: 0 0 10px 0;
+      border-radius: 8px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+    }
+    .kia-pasfoto-bg-guide--merah {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      border-left: 4px solid #dc2626;
+      color: #991b1b;
+    }
+    .kia-pasfoto-bg-guide--biru {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      border-left: 4px solid #2563eb;
+      color: #1e40af;
+    }
+    .kia-pasfoto-bg-guide--neutral {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      border-left: 4px solid #64748b;
+      color: #334155;
+    }
+    .kia-pasfoto-swatch {
+      width: 22px;
+      height: 28px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      margin-top: 2px;
+      border: 1.5px solid rgba(15, 23, 42, 0.2);
+    }
+    .kia-pasfoto-swatch--merah { background: #dc2626; }
+    .kia-pasfoto-swatch--biru { background: #2563eb; }
+    .kia-pasfoto-swatch--neutral {
+      background: linear-gradient(135deg, #dc2626 50%, #2563eb 50%);
+    }
+    .kia-mandatory-survey-box {
+      margin-top: 24px;
+      padding: 18px 20px;
+      border-radius: 12px;
+      border: 1.5px solid #fde68a;
+      border-left: 5px solid #d97706;
+      background: #fffbeb;
+    }
+    .kia-mandatory-survey-box.is-done {
+      border-color: #86efac;
+      border-left-color: #16a34a;
+      background: #f0fdf4;
+    }
+    .kia-mandatory-survey-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .kia-mandatory-survey-status {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+    .kia-mandatory-survey-box.is-done .kia-mandatory-survey-status {
+      background: #dcfce7;
+      color: #166534;
+      border-color: #86efac;
+    }
+    .btn-open-mandatory-survei {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 18px;
+      border-radius: 8px;
+      border: none;
+      background: #1e3a8a;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn-open-mandatory-survei:hover {
+      background: #1d4ed8;
+    }
+    .kia-mandatory-survey-box.is-done .btn-open-mandatory-survei {
+      background: #ffffff;
+      color: #166534;
+      border: 1.5px solid #86efac;
+    }
     @media (max-width: 768px) {
       .tema-form .form-card {
         padding: 22px 18px;
@@ -766,6 +869,28 @@ if ($selectedKecamatan > 0) {
               </div>
             </div>
 
+            <?php if (!$isEditMode): ?>
+            <!-- SURVEI WAJIB PELAYANAN KIA (KHUSUS PERMOHONAN BARU) -->
+            <div class="kia-mandatory-survey-box" id="kiaMandatorySurveyBox">
+              <div class="kia-mandatory-survey-head">
+                <h3 style="margin:0;font-size:15.5px;font-weight:700;color:#0f172a;">5. Survei Kepuasan Pelayanan Wajib (SKM, SPKP, SPAK) <span class="req">*</span></h3>
+                <span class="kia-mandatory-survey-status" id="kiaMandatorySurveyBadge">Belum Diisi (Wajib)</span>
+              </div>
+              <p id="kiaMandatorySurveyDesc" style="margin:0 0 12px 0;font-size:13px;color:#475569;line-height:1.55;">
+                Untuk setiap permohonan KIA baru, pemohon <strong>wajib</strong> menyelesaikan seluruh survei pelayanan (<strong>SKM</strong>, <strong>SPKP</strong>, dan <strong>SPAK</strong>) terlebih dahulu sebelum permohonan dapat dikirim.
+              </p>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <button type="button" id="btnOpenMandatorySurvey" class="btn-open-mandatory-survei">
+                  📋 Isi Survei Wajib (SKM, SPKP, SPAK)
+                </button>
+                <span id="kiaMandatorySurveySummary" style="font-size:12.5px;font-weight:600;color:#64748b;">
+                  SKM: 0/9 &bull; SPKP: 0/8 &bull; SPAK: 0/5
+                </span>
+              </div>
+              <div class="kia-field-error" id="errorSurveiWajib"></div>
+            </div>
+            <?php endif; ?>
+
             <!-- TOMBOL AKSI BAWAH -->
             <div class="form-actions">
               <a href="<?= $isEditMode ? 'status_permohonan.php' : 'ajukan_permohonan.php' ?>" class="btn-secondary">Kembali</a>
@@ -992,6 +1117,71 @@ if ($selectedKecamatan > 0) {
       };
     }
 
+    // tentukan warna latar belakang pasfoto berdasarkan TAHUN LAHIR anak (bukan umur atau tahun berjalan)
+    // Tahun lahir ganjil -> latar merah; Tahun lahir genap -> latar biru
+    function getPasfotoBackgroundGuidance(dateStr) {
+      const trimmed = String(dateStr || '').trim();
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+      if (!match) {
+        return { determined: false, year: null, parity: null, color: 'neutral' };
+      }
+      const year = parseInt(match[1], 10);
+      const month = parseInt(match[2], 10);
+      const day = parseInt(match[3], 10);
+      const dt = new Date(year, month - 1, day);
+      if (isNaN(dt.getTime()) || dt.getFullYear() !== year || (dt.getMonth() + 1) !== month || dt.getDate() !== day || year < 1900) {
+        return { determined: false, year: null, parity: null, color: 'neutral' };
+      }
+      const isOdd = (year % 2) !== 0;
+      return {
+        determined: true,
+        year: year,
+        parity: isOdd ? 'ganjil' : 'genap',
+        color: isOdd ? 'merah' : 'biru',
+        labelColor: isOdd ? 'MERAH' : 'BIRU'
+      };
+    }
+
+    function renderPasfotoBackgroundGuideHtml(dateStr, childDisplayName) {
+      const g = getPasfotoBackgroundGuidance(dateStr);
+      const safeChild = escapeHtml(childDisplayName || 'anak ini');
+      if (!g.determined) {
+        return `
+          <div class="kia-pasfoto-bg-guide kia-pasfoto-bg-guide--neutral" data-bg-color="neutral">
+            <span class="kia-pasfoto-swatch kia-pasfoto-swatch--neutral" aria-hidden="true"></span>
+            <div>
+              <strong>Ketentuan Warna Latar Belakang Pasfoto:</strong><br>
+              Isi <em>Tanggal Lahir Anak</em> (${safeChild}) terlebih dahulu untuk menampilkan ketentuan warna latar secara otomatis.
+              <strong>Tahun lahir ganjil wajib latar MERAH</strong>, sedangkan <strong>tahun lahir genap wajib latar BIRU</strong>.
+              Pemohon wajib menyiapkan pasfoto dengan warna latar yang sesuai sebelum mengunggah (sistem tidak mengubah warna latar foto).
+            </div>
+          </div>
+        `;
+      }
+      if (g.color === 'merah') {
+        return `
+          <div class="kia-pasfoto-bg-guide kia-pasfoto-bg-guide--merah" data-bg-color="merah" data-birth-year="${g.year}">
+            <span class="kia-pasfoto-swatch kia-pasfoto-swatch--merah" aria-hidden="true"></span>
+            <div>
+              <strong>Wajib Latar Belakang MERAH (Tahun Lahir ${g.year} — Ganjil)</strong><br>
+              Pasfoto untuk <strong>${safeChild}</strong> wajib menggunakan <strong>latar belakang berwarna MERAH</strong>.
+              Mohon siapkan dan sesuaikan warna latar pasfoto menjadi merah sebelum mengunggahnya (sistem tidak mengganti warna latar secara otomatis).
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="kia-pasfoto-bg-guide kia-pasfoto-bg-guide--biru" data-bg-color="biru" data-birth-year="${g.year}">
+          <span class="kia-pasfoto-swatch kia-pasfoto-swatch--biru" aria-hidden="true"></span>
+          <div>
+            <strong>Wajib Latar Belakang BIRU (Tahun Lahir ${g.year} — Genap)</strong><br>
+            Pasfoto untuk <strong>${safeChild}</strong> wajib menggunakan <strong>latar belakang berwarna BIRU</strong>.
+            Mohon siapkan dan sesuaikan warna latar pasfoto menjadi biru sebelum mengunggahnya (sistem tidak mengganti warna latar secara otomatis).
+          </div>
+        </div>
+      `;
+    }
+
     // update slot upload dokumen anak
     function syncChildUploadSlots() {
       const childBlocks = Array.from(childrenListContainer.querySelectorAll('.kia-child-block'));
@@ -1007,9 +1197,11 @@ if ($selectedKecamatan > 0) {
       childBlocks.forEach((block, idx) => {
         const namaInput = block.querySelector('.input-nama-anak');
         const tglInput = block.querySelector('.input-tgl-lahir');
+        const tglVal = tglInput ? tglInput.value : '';
         const namaAnak = namaInput && namaInput.value.trim() !== '' ? namaInput.value.trim() : ('Anak ke-' + (idx + 1));
-        const ageInfo = calculateChildAgeInfo(tglInput ? tglInput.value : '');
+        const ageInfo = calculateChildAgeInfo(tglVal);
         const isWajibPasfoto = ageInfo.valid && ageInfo.years >= 5;
+        const bgGuideHtml = renderPasfotoBackgroundGuideHtml(tglVal, namaAnak);
 
         // A. Slot Pasfoto Anak ke-idx
         const pasfotoKey = 'pasfoto_anak_' + idx;
@@ -1029,6 +1221,7 @@ if ($selectedKecamatan > 0) {
                 ${isWajibPasfoto ? 'Wajib (Usia &ge; 5 Tahun)' : 'Opsional (Usia &lt; 5 Tahun)'}
               </span>
             </div>
+            <div class="pasfoto-bg-guide-slot">${bgGuideHtml}</div>
             <div class="file-wrapper">
               <label class="file-label" for="file_${pasfotoKey}">Pilih File</label>
               <span class="file-name" id="status_${pasfotoKey}">
@@ -1036,7 +1229,7 @@ if ($selectedKecamatan > 0) {
               </span>
               <input type="file" id="file_${pasfotoKey}" name="${pasfotoKey}" class="file-input" accept=".jpg,.jpeg,.jfif,.jpe,.png,image/jpeg,image/png">
             </div>
-            <small class="helper">Maksimal 5 MB per file. Resolusi minimal 150x150 piksel (Dilengkapi fitur sesuaikan/crop proporsional).</small>
+            <small class="helper">Ukuran hasil standar <strong>480 &times; 600 piksel (rasio 4:5)</strong>. Format: JPG, JPEG, JFIF, JPE, PNG. Maksimal 5 MB per file (resolusi minimal 150&times;150 piksel).</small>
             <div class="kia-preview-strip" id="preview_${pasfotoKey}"></div>
             <div class="kia-field-error" id="error_${pasfotoKey}"></div>
           `;
@@ -1057,6 +1250,10 @@ if ($selectedKecamatan > 0) {
           if (badgeSpan) {
             badgeSpan.className = `pasfoto-badge ${isWajibPasfoto ? 'kia-badge-wajib' : 'kia-badge-opsional'}`;
             badgeSpan.innerHTML = isWajibPasfoto ? 'Wajib (Usia &ge; 5 Tahun)' : 'Opsional (Usia &lt; 5 Tahun)';
+          }
+          const bgSlot = pasfotoGroup.querySelector('.pasfoto-bg-guide-slot');
+          if (bgSlot) {
+            bgSlot.innerHTML = bgGuideHtml;
           }
         }
 
@@ -1222,14 +1419,16 @@ if ($selectedKecamatan > 0) {
       }
 
       if (tglInput) {
-        tglInput.addEventListener('change', function () {
-          const info = calculateChildAgeInfo(this.value);
+        const handleBirthDateChange = function () {
+          const info = calculateChildAgeInfo(tglInput.value);
           if (usiaInput) {
             usiaInput.value = info.label;
           }
           setFieldError(block.querySelector('.error-tgl-lahir'), info.years === -1 ? info.label : '');
           syncChildUploadSlots();
-        });
+        };
+        tglInput.addEventListener('change', handleBirthDateChange);
+        tglInput.addEventListener('input', handleBirthDateChange);
       }
 
       if (btnRemove) {
@@ -1321,6 +1520,9 @@ if ($selectedKecamatan > 0) {
       }
       if (slotKey === 'keterangan_permohonan') {
         return { errorEl: document.getElementById('errorKeterangan') };
+      }
+      if (slotKey === 'survei' || slotKey === 'survei_wajib') {
+        return { errorEl: document.getElementById('errorSurveiWajib') };
       }
       if (slotKey.startsWith('anak_')) {
         const parts = slotKey.split('_');
@@ -1713,6 +1915,65 @@ if ($selectedKecamatan > 0) {
       });
     }
 
+    // state survei wajib untuk permohonan KIA baru (tidak dipakai pada mode edit/perbaikan)
+    let mandatorySurveiBundle = null;
+    const mandatorySurveyBox = document.getElementById('kiaMandatorySurveyBox');
+    const mandatorySurveyBadge = document.getElementById('kiaMandatorySurveyBadge');
+    const mandatorySurveyDesc = document.getElementById('kiaMandatorySurveyDesc');
+    const mandatorySurveySummary = document.getElementById('kiaMandatorySurveySummary');
+    const btnOpenMandatorySurvey = document.getElementById('btnOpenMandatorySurvey');
+    const errorSurveiWajib = document.getElementById('errorSurveiWajib');
+
+    function isMandatorySurveyComplete(bundle) {
+      if (!bundle || typeof bundle !== 'object') return false;
+      const skmCount = bundle.skm && bundle.skm.jawaban ? Object.keys(bundle.skm.jawaban).length : 0;
+      const spkpCount = bundle.spkp && bundle.spkp.jawaban ? Object.keys(bundle.spkp.jawaban).length : 0;
+      const spakCount = bundle.spak && bundle.spak.jawaban ? Object.keys(bundle.spak.jawaban).length : 0;
+      return Boolean(bundle.responden) && skmCount >= 9 && spkpCount >= 8 && spakCount >= 5;
+    }
+
+    function refreshMandatorySurveyUi() {
+      if (isEditMode || !mandatorySurveyBox) return;
+      const done = isMandatorySurveyComplete(mandatorySurveiBundle);
+      mandatorySurveyBox.classList.toggle('is-done', done);
+      if (mandatorySurveyBadge) {
+        mandatorySurveyBadge.textContent = done ? '✓ Survei Lengkap' : 'Belum Diisi (Wajib)';
+      }
+      if (mandatorySurveyDesc) {
+        mandatorySurveyDesc.innerHTML = done
+          ? 'Seluruh survei wajib (<strong>SKM</strong>, <strong>SPKP</strong>, dan <strong>SPAK</strong>) telah dilengkapi. Silakan klik tombol <strong>Ajukan Permohonan</strong> untuk menyelesaikan pengiriman.'
+          : 'Untuk setiap permohonan KIA baru, pemohon <strong>wajib</strong> menyelesaikan seluruh survei pelayanan (<strong>SKM</strong>, <strong>SPKP</strong>, dan <strong>SPAK</strong>) terlebih dahulu sebelum permohonan dapat dikirim.';
+      }
+      if (btnOpenMandatorySurvey) {
+        btnOpenMandatorySurvey.textContent = done
+          ? '✏️ Tinjau / Ubah Jawaban Survei'
+          : '📋 Isi Survei Wajib (SKM, SPKP, SPAK)';
+      }
+      if (mandatorySurveySummary) {
+        const skmCnt = done ? Object.keys(mandatorySurveiBundle.skm.jawaban).length : 0;
+        const spkpCnt = done ? Object.keys(mandatorySurveiBundle.spkp.jawaban).length : 0;
+        const spakCnt = done ? Object.keys(mandatorySurveiBundle.spak.jawaban).length : 0;
+        mandatorySurveySummary.textContent = `SKM: ${skmCnt}/9 • SPKP: ${spkpCnt}/8 • SPAK: ${spakCnt}/5`;
+        mandatorySurveySummary.style.color = done ? '#166534' : '#64748b';
+      }
+      if (done) {
+        setFieldError(errorSurveiWajib, '');
+      }
+    }
+
+    if (!isEditMode && btnOpenMandatorySurvey) {
+      btnOpenMandatorySurvey.addEventListener('click', function () {
+        if (typeof openKiaSurveiModalForNewSubmission === 'function') {
+          openKiaSurveiModalForNewSubmission(function (bundle) {
+            mandatorySurveiBundle = bundle;
+            refreshMandatorySurveyUi();
+          }, {
+            submitLabel: 'Simpan Survei & Lanjutkan ✓'
+          });
+        }
+      });
+    }
+
     // submit formulir
     if (kiaForm) {
       kiaForm.addEventListener('submit', async function (e) {
@@ -1759,8 +2020,68 @@ if ($selectedKecamatan > 0) {
           }
         });
 
+        // Validasi kelengkapan dokumen wajib pada pengajuan baru sebelum membuka survei wajib
+        if (!isEditMode) {
+          const hasSlotFile = (slotKey, inputId) => {
+            if (selectedFiles[slotKey] instanceof File) return true;
+            const inp = inputId ? document.getElementById(inputId) : null;
+            return Boolean(inp && inp.files && inp.files.length > 0 && inp.files[0].size > 0);
+          };
+          if (!hasSlotFile('fc_kk', 'fileFcKk')) {
+            setFieldError(document.getElementById('errorFcKk'), 'Kartu Keluarga (KK) terbaru wajib diunggah.');
+            hasValidationError = true;
+          }
+          if (!hasSlotFile('foto_pemohon', 'fileFotoPemohon')) {
+            setFieldError(document.getElementById('errorFotoPemohon'), 'Foto selfie memegang KK/Akta Kelahiran wajib diunggah.');
+            hasValidationError = true;
+          }
+          childBlocks.forEach((block, idx) => {
+            const aktaKey = childBlocks.length === 1 ? 'akta_kelahiran' : ('akta_kelahiran_' + idx);
+            const hasAkta = hasSlotFile(aktaKey, 'file_' + aktaKey) || (idx === 0 && (hasSlotFile('akta_kelahiran', 'file_akta_kelahiran') || hasSlotFile('akta_kelahiran_0', 'file_akta_kelahiran_0')));
+            if (!hasAkta) {
+              const elsAkta = getElementsForSlot(aktaKey);
+              if (elsAkta && elsAkta.errorEl) {
+                setFieldError(elsAkta.errorEl, 'Akta Kelahiran anak ke-' + (idx + 1) + ' wajib diunggah.');
+              }
+              hasValidationError = true;
+            }
+            const tglVal = (block.querySelector('.input-tgl-lahir')?.value || '').trim();
+            const ageInfo = calculateChildAgeInfo(tglVal);
+            if (ageInfo.valid && ageInfo.years >= 5) {
+              const fotoKey = 'pasfoto_anak_' + idx;
+              if (!hasSlotFile(fotoKey, 'file_' + fotoKey)) {
+                const elsFoto = getElementsForSlot(fotoKey);
+                if (elsFoto && elsFoto.errorEl) {
+                  setFieldError(elsFoto.errorEl, 'Pasfoto anak wajib diunggah untuk usia ≥ 5 tahun.');
+                }
+                hasValidationError = true;
+              }
+            }
+          });
+        }
+
         if (hasValidationError) {
-          showGlobalError('Mohon periksa kembali isian formulir yang ditandai merah.');
+          showGlobalError('Mohon periksa kembali isian formulir dan berkas wajib yang ditandai merah.');
+          return;
+        }
+
+        // Validasi survei wajib (SKM, SPKP, SPAK) KHUSUS untuk permohonan KIA baru
+        if (!isEditMode && !isMandatorySurveyComplete(mandatorySurveiBundle)) {
+          const msgSurvei = 'Survei kepuasan pelayanan (SKM, SPKP, dan SPAK) wajib diisi sebelum permohonan KIA baru dapat dikirim.';
+          setFieldError(errorSurveiWajib, msgSurvei);
+          showGlobalError(msgSurvei);
+          if (typeof openKiaSurveiModalForNewSubmission === 'function') {
+            openKiaSurveiModalForNewSubmission(function (bundle) {
+              mandatorySurveiBundle = bundle;
+              refreshMandatorySurveyUi();
+              hideGlobalError();
+              // Setelah survei wajib selesai diisi, langsung lanjutkan pengiriman permohonan KIA baru
+              kiaForm.requestSubmit ? kiaForm.requestSubmit() : kiaForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+            }, {
+              submitLabel: 'Selesai Survei & Kirim Permohonan ✓',
+              infoMessage: 'Lengkapi seluruh survei (Identitas, SKM, SPKP, dan SPAK) untuk menyelesaikan pengiriman permohonan KIA baru Anda.'
+            });
+          }
           return;
         }
 
@@ -1777,6 +2098,10 @@ if ($selectedKecamatan > 0) {
         formData.append('id_desa', selectDesa.value);
         formData.append('no_kk', noKkVal);
         formData.append('keterangan_permohonan', ketVal || 'Permohonan Kartu Identitas Anak (KIA)');
+
+        if (!isEditMode && isMandatorySurveyComplete(mandatorySurveiBundle)) {
+          formData.append('survei_wajib', JSON.stringify(mandatorySurveiBundle));
+        }
 
         childBlocks.forEach((block, idx) => {
           formData.append(`anak[${idx}][nama_anak]`, (block.querySelector('.input-nama-anak')?.value || '').trim());
@@ -1854,60 +2179,28 @@ if ($selectedKecamatan > 0) {
             return;
           }
 
-          const submittedPengajuanId = (json.data && json.data.id_pengajuan) ? parseInt(json.data.id_pengajuan, 10) : editPengajuanId;
-
-          // dialog sukses
+          // dialog sukses (survei sudah diselesaikan sebelum pengiriman pada pengajuan baru,
+          // sehingga tidak lagi memunculkan kewajiban/ajakan survei berulang untuk permohonan yang sama)
           const successModal = document.getElementById('successModalOverlay');
           const successTitle = document.getElementById('successModalTitle');
           const successMsg = document.getElementById('successModalMessage');
           const btnSuccessContinue = document.getElementById('btnSuccessContinue');
 
-          const inviteModal = document.getElementById('kiaSurveyInvitationModal');
-          const btnAcceptInvite = document.getElementById('btnAcceptSurveyInvite');
-          const btnDeclineInvite = document.getElementById('btnDeclineSurveyInvite');
-
           if (successModal) {
             if (isEditMode && successTitle) {
               successTitle.textContent = 'Perbaikan KIA Berhasil Diajukan Kembali!';
+            } else if (successTitle) {
+              successTitle.textContent = 'Permohonan KIA & Survei Berhasil Dikirim!';
             }
             if (json.message && successMsg) {
               successMsg.textContent = json.message;
             }
 
             if (btnSuccessContinue) {
+              btnSuccessContinue.textContent = 'Lihat Status Permohonan →';
               btnSuccessContinue.onclick = function () {
                 successModal.style.display = 'none';
-                if (isEditMode) {
-                  // Survei sukarela hanya ditawarkan pada pengajuan baru pertama kali
-                  window.location.href = 'status_permohonan.php';
-                  return;
-                }
-                // modal survei kepuasan
-                if (inviteModal) {
-                  inviteModal.style.display = 'flex';
-                } else if (typeof openKiaSurveiModal === 'function' && submittedPengajuanId > 0) {
-                  openKiaSurveiModal(submittedPengajuanId, false);
-                } else {
-                  window.location.href = 'dashboard_user.php';
-                }
-              };
-            }
-
-            if (btnAcceptInvite) {
-              btnAcceptInvite.onclick = function () {
-                if (inviteModal) inviteModal.style.display = 'none';
-                if (typeof openKiaSurveiModal === 'function' && submittedPengajuanId > 0) {
-                  openKiaSurveiModal(submittedPengajuanId, false);
-                } else {
-                  window.location.href = 'status_permohonan.php';
-                }
-              };
-            }
-
-            if (btnDeclineInvite) {
-              btnDeclineInvite.onclick = function () {
-                if (inviteModal) inviteModal.style.display = 'none';
-                window.location.href = 'dashboard_user.php';
+                window.location.href = 'status_permohonan.php';
               };
             }
 
