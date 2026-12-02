@@ -1900,7 +1900,8 @@ if (empty($allowed_kecamatan_names)) {
                                     'formulir_f201' => 'Formulir F-2.01 Kematian',
                                     'identitas_meninggal' => 'KK/KTP/Surat Kehilangan',
                                     'pasfoto_anak' => 'Pas Foto Anak',
-                                    'fc_kk' => 'Kartu Keluarga Terbaru',
+                                    'fc_kk' => 'Kartu Keluarga (KK)',
+                                    'surat_kuasa' => 'Surat Kuasa',
                                     'dokumen_tambahan' => 'Dokumen Tambahan',
                                     'lainnya' => 'Dokumen Pendukung',
                                     default => ucwords(str_replace('_', ' ', $file['type'] ?? 'Dokumen'))
@@ -2018,7 +2019,8 @@ if (empty($allowed_kecamatan_names)) {
                                             <select name="jenis_dokumen_baru" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;" required>
                                                 <option value="pasfoto_anak">Pas Foto Anak</option>
                                                 <option value="akta_kelahiran">Akta Kelahiran Anak</option>
-                                                <option value="fc_kk">Kartu Keluarga Terbaru</option>
+                                                <option value="fc_kk">Kartu Keluarga (KK)</option>
+                                                <option value="surat_kuasa">Surat Kuasa</option>
                                                 <option value="foto_pemohon">Foto Pemohon Memegang Dokumen</option>
                                                 <option value="dokumen_tambahan">Dokumen Tambahan</option>
                                             </select>
@@ -2121,11 +2123,9 @@ if (empty($allowed_kecamatan_names)) {
                             $metodeCetakOp = strtolower((string)($opCetakKia['metode_pengambilan'] ?? 'ambil_di_kantor'));
                             $isCodOp = ($metodeCetakOp === 'cod');
                             $lblCetakOp = $stCetakOp === 'selesai_dicetak'
-                                ? ($isCodOp ? 'Selesai Dicetak (Siap Diambil Kurir / Pengantaran Mandiri)' : 'Selesai Dicetak (Siap Diambil di Kantor)')
+                                ? 'Selesai Dicetak'
                                 : ($stCetakOp === 'sedang_dicetak' ? 'Sedang Dicetak' : 'Menunggu Cetak');
-                            $lblMetodeOp = $isCodOp
-                                ? '🚚 COD / Pengantaran Mandiri (Maxim / Grab)'
-                                : '🏢 Ambil di Kantor (Dukcapil Kab. Gorontalo)';
+                            $lblMetodeOp = $isCodOp ? 'COD' : 'Pengambilan di Kantor';
                             ?>
                             <div style="background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;margin-bottom:12px;">
                                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:13px;">
@@ -2140,16 +2140,6 @@ if (empty($allowed_kecamatan_names)) {
                                     <div><strong>Catatan Pemohon:</strong><br><?= esc($opCetakKia['catatan_pemohon'] ?: '-') ?></div>
                                     <div><strong>Dokumen PDF KIA Terkait:</strong><br><a href="kia.php?action=download_pdf&amp;id=<?= (int)$detail_data['id'] ?>" style="color:#16a34a;font-weight:700;text-decoration:underline;">&#11015; Unduh PDF KIA</a></div>
                                 </div>
-                                <?php if ($isCodOp): ?>
-                                <div style="margin-top:12px;padding:11px 14px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;font-size:12.5px;color:#78350f;line-height:1.5;">
-                                    <div style="font-weight:700;color:#92400e;margin-bottom:4px;">🚚 COD / Pengantaran Mandiri (Maxim / Grab)</div>
-                                    <div>Pemohon memilih mengatur pengantaran sendiri melalui aplikasi pihak ketiga (Maxim atau Grab). Petugas Dukcapil tidak bertugas mengantarkan KIA ataupun memesan kurir — cukup siapkan hasil cetak KIA untuk diambil kurir yang dipesan oleh pemohon.</div>
-                                </div>
-                                <?php else: ?>
-                                <div style="margin-top:12px;padding:9px 13px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;font-size:12px;color:#0c4a6e;">
-                                    <strong>🏢 Pengambilan di Kantor:</strong> Pemohon memilih mengambil hasil cetak kartu fisik KIA secara langsung di Kantor Dukcapil Kabupaten Gorontalo.
-                                </div>
-                                <?php endif; ?>
                             </div>
                         <?php else: ?>
                             <div style="background:#ffffff;border:1px dashed #94a3b8;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#475569;">
@@ -2896,7 +2886,7 @@ if (empty($allowed_kecamatan_names)) {
                                                 <?php if ($rCetak !== ''): ?>
                                                     <?php
                                                     $rMetodeCetak = strtolower((string)($row['metode_pengambilan_cetak'] ?? 'ambil_di_kantor'));
-                                                    $rMetodeBadge = ($rMetodeCetak === 'cod') ? '🚚 COD Mandiri' : '🏢 Kantor';
+                                                    $rMetodeBadge = ($rMetodeCetak === 'cod') ? 'COD' : 'Pengambilan di Kantor';
                                                     ?>
                                                     <div style="margin-top:4px;">
                                                         <span style="display:inline-block;padding:2px 7px;border-radius:999px;background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:11px;font-weight:700;">🖨️ Cetak: <?= esc(ucwords(str_replace('_', ' ', $rCetak))) ?> &bull; <?= esc($rMetodeBadge) ?></span>

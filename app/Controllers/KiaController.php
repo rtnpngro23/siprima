@@ -188,12 +188,12 @@ final class KiaController
         }
 
         // 3. Validasi & Proses Dokumen Upload
-        // Dokumen wajib menurut blueprint:
-        // 1. FC KK terbaru (Wajib)
-        // 2. FC Akta Kelahiran terbaru (Wajib per anak atau shared KK)
-        // 3. Foto Pemohon memegang KK atau Akta (Wajib)
-        // 4. Pasfoto Anak (Wajib jika usia anak >= 5 tahun, opsional jika < 5 tahun)
-        // 5. Dokumen Lainnya (Opsional)
+        // Dokumen wajib:
+        // 1. FC Akta Kelahiran terbaru (Wajib per anak atau shared KK)
+        // 2. Foto Pemohon memegang KK atau Akta (Wajib)
+        // 3. Pasfoto Anak (Wajib jika usia anak >= 5 tahun, opsional jika < 5 tahun)
+        // Dokumen pendukung opsional:
+        // 4. Kartu Keluarga (fc_kk) atau Surat Kuasa (surat_kuasa) atau dokumen_tambahan (Opsional)
         $dokumenList = [];
         $uploadedDocTypes = [];
 
@@ -221,8 +221,12 @@ final class KiaController
         };
 
         // Periksa dokumen dari $_FILES (abaikan slot file yang kosong / UPLOAD_ERR_NO_FILE)
+        // Kartu Keluarga (KK) dan Surat Kuasa bersifat opsional
         if (!$this->isFileSlotEmpty($files['fc_kk'] ?? null)) {
             $processUpload($files['fc_kk'], 'fc_kk', null, 'fc_kk');
+        }
+        if (!$this->isFileSlotEmpty($files['surat_kuasa'] ?? null)) {
+            $processUpload($files['surat_kuasa'], 'surat_kuasa', null, 'surat_kuasa');
         }
 
         // Akta kelahiran anak (proses slot spesifik per anak terlebih dahulu agar tidak terjadi duplikasi move_uploaded_file)
@@ -264,11 +268,7 @@ final class KiaController
             }
         }
 
-        // Validasi kelengkapan dokumen wajib
-        if (empty($uploadedDocTypes['fc_kk']) && !isset($errors['fc_kk'])) {
-            $errors['fc_kk'] = 'FC KK terbaru wajib diunggah.';
-        }
-
+        // Validasi kelengkapan dokumen wajib (Kartu Keluarga / fc_kk dan Surat Kuasa bersifat opsional)
         if (count($anakList) === 1) {
             $hasSingleAkta = !empty($uploadedDocTypes['akta_kelahiran']) || !empty($uploadedDocTypes['akta_kelahiran_0']);
             if (!$hasSingleAkta && !isset($errors['akta_kelahiran']) && !isset($errors['akta_kelahiran_0'])) {
@@ -688,13 +688,13 @@ final class KiaController
 
         // Validasi jenis dokumen
         $jenisDokumen = trim((string)($input['jenis_dokumen'] ?? ''));
-        $validJenis = ['fc_kk', 'akta_kelahiran', 'foto_pemohon', 'pasfoto_anak', 'dokumen_tambahan'];
+        $validJenis = ['fc_kk', 'surat_kuasa', 'akta_kelahiran', 'foto_pemohon', 'pasfoto_anak', 'dokumen_tambahan'];
         if (!in_array($jenisDokumen, $validJenis, true)) {
             return [
                 'status' => 422,
                 'data' => [
                     'success' => false,
-                    'error' => 'Jenis dokumen tidak valid. Jenis yang diperbolehkan: fc_kk, akta_kelahiran, foto_pemohon, pasfoto_anak, dokumen_tambahan.'
+                    'error' => 'Jenis dokumen tidak valid. Jenis yang diperbolehkan: fc_kk, surat_kuasa, akta_kelahiran, foto_pemohon, pasfoto_anak, dokumen_tambahan.'
                 ]
             ];
         }

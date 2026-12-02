@@ -626,6 +626,53 @@ if ($selectedKecamatan > 0) {
       color: #166534;
       border: 1.5px solid #86efac;
     }
+    .kia-optional-accordion {
+      padding: 0 !important;
+      overflow: hidden;
+    }
+    .kia-optional-accordion__toggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      color: #1f2937;
+    }
+    .kia-optional-accordion__toggle:hover {
+      background: rgba(15, 23, 42, 0.025);
+    }
+    .kia-optional-accordion__title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #1f2937;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .kia-optional-accordion__chevron {
+      width: 20px;
+      height: 20px;
+      color: #475569;
+      flex-shrink: 0;
+      transition: transform 0.2s ease;
+    }
+    .kia-optional-accordion.is-open .kia-optional-accordion__chevron {
+      transform: rotate(180deg);
+    }
+    .kia-optional-accordion__body {
+      display: none;
+      padding: 0 20px 20px;
+      border-top: 1px dashed #e2e8f0;
+    }
+    .kia-optional-accordion.is-open .kia-optional-accordion__body {
+      display: block;
+    }
     @media (max-width: 768px) {
       .tema-form .form-card {
         padding: 22px 18px;
@@ -811,22 +858,6 @@ if ($selectedKecamatan > 0) {
                 <!-- Slot dinamis per anak: Pasfoto Anak & Akta Kelahiran Anak -->
                 <div id="dynamicChildDocsContainer"></div>
 
-                <!-- Slot Kartu Keluarga (KK) Terbaru -->
-                <div class="file-input-group" id="cardFcKk">
-                  <div class="kia-file-title">
-                    <span>Kartu Keluarga (KK) Terbaru <span class="req">*</span></span>
-                    <span class="kia-badge-wajib">Wajib</span>
-                  </div>
-                  <div class="file-wrapper">
-                    <label class="file-label" for="fileFcKk">Pilih File</label>
-                    <span class="file-name" id="statusFcKk">Belum ada file dipilih</span>
-                    <input type="file" id="fileFcKk" name="fc_kk" class="file-input" accept=".jpg,.jpeg,.jfif,.jpe,.png,image/jpeg,image/png">
-                  </div>
-                  <small class="helper">Maksimal 5 MB per file (Format: JPG, JPEG, JFIF, JPE, PNG).</small>
-                  <div class="kia-preview-strip" id="previewFcKk"></div>
-                  <div class="kia-field-error" id="errorFcKk"></div>
-                </div>
-
                 <!-- Slot Foto Selfie / Pemohon Memegang KK atau Akta Kelahiran -->
                 <div class="file-input-group" id="cardFotoPemohon">
                   <div class="kia-file-title">
@@ -844,28 +875,61 @@ if ($selectedKecamatan > 0) {
                 </div>
               </div>
 
-              <!-- DOKUMEN PENDUKUNG LAINNYA (OPSIONAL) -->
-              <div class="f-doc-group f-doc-group--opsional">
-                <h4 class="f-doc-group__judul">Dokumen Pendukung Lainnya (Opsional)</h4>
+              <!-- DOKUMEN PENDUKUNG (OPSIONAL): ACCORDION + DROPDOWN PILIHAN KK ATAU SURAT KUASA -->
+              <div class="f-doc-group f-doc-group--opsional kia-optional-accordion" id="optionalDocsAccordion">
+                <button type="button" id="btnToggleOptionalDocs" class="kia-optional-accordion__toggle" aria-expanded="false" aria-controls="optionalDocsAccordionBody">
+                  <span class="kia-optional-accordion__title">
+                    Dokumen Pendukung (Opsional)
+                    <span class="kia-badge-opsional">Opsional</span>
+                  </span>
+                  <svg class="kia-optional-accordion__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </button>
 
-                <div id="optionalUploadsContainer">
-                  <div class="file-input-group optional-doc-item" data-opt-index="0">
+                <div id="optionalDocsAccordionBody" class="kia-optional-accordion__body">
+                  <div style="margin-top: 16px; margin-bottom: 14px;">
+                    <label class="field-label" for="selectOptionalDocType">Pilih Jenis Dokumen Pendukung (Opsional)</label>
+                    <select id="selectOptionalDocType" class="select">
+                      <option value="">-- Tidak Mengunggah / Pilih Jenis Dokumen --</option>
+                      <option value="fc_kk">Kartu Keluarga (KK)</option>
+                      <option value="surat_kuasa">Surat Kuasa</option>
+                    </select>
+                    <small class="helper">Pemohon dapat memilih salah satu dokumen di atas atau membiarkannya kosong apabila tidak diperlukan.</small>
+                  </div>
+
+                  <!-- Slot Kartu Keluarga (KK) - Opsional -->
+                  <div class="file-input-group" id="cardFcKk" style="display: none; margin-bottom: 0;">
                     <div class="kia-file-title">
-                      <span>Dokumen Pendukung #1 (Opsional)</span>
+                      <span>Kartu Keluarga (KK)</span>
                       <span class="kia-badge-opsional">Opsional</span>
                     </div>
                     <div class="file-wrapper">
-                      <label class="file-label" for="fileOpt_0">Pilih File</label>
-                      <span class="file-name" id="statusOpt_0">Belum ada file dipilih</span>
-                      <input type="file" id="fileOpt_0" name="dokumen_tambahan_0" class="file-input input-opt-file" accept=".jpg,.jpeg,.jfif,.jpe,.png,image/jpeg,image/png">
+                      <label class="file-label" for="fileFcKk">Pilih File</label>
+                      <span class="file-name" id="statusFcKk">Belum ada file dipilih</span>
+                      <input type="file" id="fileFcKk" name="fc_kk" class="file-input" accept=".jpg,.jpeg,.jfif,.jpe,.png,image/jpeg,image/png">
                     </div>
-                    <small class="helper">Maksimal 5 MB per file (Opsional).</small>
-                    <div class="kia-preview-strip" id="previewOpt_0"></div>
-                    <div class="kia-field-error" id="errorOpt_0"></div>
+                    <small class="helper">Maksimal 5 MB per file (Format: JPG, JPEG, JFIF, JPE, PNG).</small>
+                    <div class="kia-preview-strip" id="previewFcKk"></div>
+                    <div class="kia-field-error" id="errorFcKk"></div>
+                  </div>
+
+                  <!-- Slot Surat Kuasa - Opsional -->
+                  <div class="file-input-group" id="cardSuratKuasa" style="display: none; margin-bottom: 0;">
+                    <div class="kia-file-title">
+                      <span>Surat Kuasa</span>
+                      <span class="kia-badge-opsional">Opsional</span>
+                    </div>
+                    <div class="file-wrapper">
+                      <label class="file-label" for="fileSuratKuasa">Pilih File</label>
+                      <span class="file-name" id="statusSuratKuasa">Belum ada file dipilih</span>
+                      <input type="file" id="fileSuratKuasa" name="surat_kuasa" class="file-input" accept=".jpg,.jpeg,.jfif,.jpe,.png,image/jpeg,image/png">
+                    </div>
+                    <small class="helper">Maksimal 5 MB per file (Format: JPG, JPEG, JFIF, JPE, PNG).</small>
+                    <div class="kia-preview-strip" id="previewSuratKuasa"></div>
+                    <div class="kia-field-error" id="errorSuratKuasa"></div>
                   </div>
                 </div>
-
-                <button type="button" id="btnAddOptionalDoc" class="btn-add-file">+ Tambah Dokumen Opsional Lainnya</button>
               </div>
             </div>
 
@@ -994,9 +1058,7 @@ if ($selectedKecamatan > 0) {
     const inputKeterangan = document.getElementById('inputKeterangan');
     const childrenListContainer = document.getElementById('childrenListContainer');
     const dynamicChildDocsContainer = document.getElementById('dynamicChildDocsContainer');
-    const optionalUploadsContainer = document.getElementById('optionalUploadsContainer');
     const btnAddChild = document.getElementById('btnAddChild');
-    const btnAddOptionalDoc = document.getElementById('btnAddOptionalDoc');
     const btnSubmitKia = document.getElementById('btnSubmitKia');
     const globalAlert = document.getElementById('globalAlert');
 
@@ -1542,6 +1604,13 @@ if ($selectedKecamatan > 0) {
           errorEl: document.getElementById('errorFcKk')
         };
       }
+      if (slotKey === 'surat_kuasa') {
+        return {
+          statusEl: document.getElementById('statusSuratKuasa'),
+          previewEl: document.getElementById('previewSuratKuasa'),
+          errorEl: document.getElementById('errorSuratKuasa')
+        };
+      }
       if (slotKey === 'foto_pemohon') {
         return {
           statusEl: document.getElementById('statusFotoPemohon'),
@@ -1697,12 +1766,62 @@ if ($selectedKecamatan > 0) {
       img.src = objUrl;
     }
 
-    // Event untuk FC KK dan Foto Pemohon
+    // Event untuk Dokumen Pendukung Opsional (KK / Surat Kuasa) & Foto Pemohon
+    const optionalDocsAccordion = document.getElementById('optionalDocsAccordion');
+    const btnToggleOptionalDocs = document.getElementById('btnToggleOptionalDocs');
+    const selectOptionalDocType = document.getElementById('selectOptionalDocType');
+    const cardFcKk = document.getElementById('cardFcKk');
+    const cardSuratKuasa = document.getElementById('cardSuratKuasa');
     const fileFcKk = document.getElementById('fileFcKk');
+    const fileSuratKuasa = document.getElementById('fileSuratKuasa');
+
+    function setOptionalAccordionOpen(isOpen) {
+      if (!optionalDocsAccordion) return;
+      optionalDocsAccordion.classList.toggle('is-open', Boolean(isOpen));
+      if (btnToggleOptionalDocs) {
+        btnToggleOptionalDocs.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      }
+    }
+
+    function syncOptionalDocTypeSlot() {
+      const chosen = selectOptionalDocType ? selectOptionalDocType.value : '';
+      if (cardFcKk) cardFcKk.style.display = (chosen === 'fc_kk') ? 'block' : 'none';
+      if (cardSuratKuasa) cardSuratKuasa.style.display = (chosen === 'surat_kuasa') ? 'block' : 'none';
+      if (chosen !== 'fc_kk') {
+        delete selectedFiles['fc_kk'];
+        if (fileFcKk) fileFcKk.value = '';
+        setFieldError(document.getElementById('errorFcKk'), '');
+      }
+      if (chosen !== 'surat_kuasa') {
+        delete selectedFiles['surat_kuasa'];
+        if (fileSuratKuasa) fileSuratKuasa.value = '';
+        setFieldError(document.getElementById('errorSuratKuasa'), '');
+      }
+    }
+
+    if (btnToggleOptionalDocs) {
+      btnToggleOptionalDocs.addEventListener('click', function () {
+        const nextOpen = !(optionalDocsAccordion && optionalDocsAccordion.classList.contains('is-open'));
+        setOptionalAccordionOpen(nextOpen);
+      });
+    }
+
+    if (selectOptionalDocType) {
+      selectOptionalDocType.addEventListener('change', syncOptionalDocTypeSlot);
+    }
+
     if (fileFcKk) {
       fileFcKk.addEventListener('change', function () {
         if (this.files && this.files[0]) {
           handleFileSelection('fc_kk', this.files[0], false);
+        }
+      });
+    }
+
+    if (fileSuratKuasa) {
+      fileSuratKuasa.addEventListener('change', function () {
+        if (this.files && this.files[0]) {
+          handleFileSelection('surat_kuasa', this.files[0], false);
         }
       });
     }
@@ -1716,66 +1835,31 @@ if ($selectedKecamatan > 0) {
       });
     }
 
-    // Mode Edit: tampilkan nama berkas yang sudah ada untuk FC KK dan Foto Pemohon
+    // Mode Edit: tampilkan nama berkas yang sudah ada untuk Foto Pemohon & Dokumen Pendukung Opsional (KK / Surat Kuasa)
     if (isEditMode && Array.isArray(existingDokumenData)) {
       const exKk = existingDokumenData.find(d => d.jenis_dokumen === 'fc_kk' && d.status_dokumen === 'valid');
+      const exSuratKuasa = existingDokumenData.find(d => d.jenis_dokumen === 'surat_kuasa' && d.status_dokumen === 'valid');
       if (exKk && document.getElementById('statusFcKk')) {
         document.getElementById('statusFcKk').textContent = 'Berkas tersimpan: ' + exKk.original_name;
+      }
+      if (exSuratKuasa && document.getElementById('statusSuratKuasa')) {
+        document.getElementById('statusSuratKuasa').textContent = 'Berkas tersimpan: ' + exSuratKuasa.original_name;
+      }
+      if (selectOptionalDocType) {
+        if (exSuratKuasa && !exKk) {
+          selectOptionalDocType.value = 'surat_kuasa';
+          setOptionalAccordionOpen(true);
+          syncOptionalDocTypeSlot();
+        } else if (exKk) {
+          selectOptionalDocType.value = 'fc_kk';
+          setOptionalAccordionOpen(true);
+          syncOptionalDocTypeSlot();
+        }
       }
       const exFoto = existingDokumenData.find(d => d.jenis_dokumen === 'foto_pemohon' && d.status_dokumen === 'valid');
       if (exFoto && document.getElementById('statusFotoPemohon')) {
         document.getElementById('statusFotoPemohon').textContent = 'Berkas tersimpan: ' + exFoto.original_name;
       }
-    }
-
-    // dokumen tambahan opsional
-    function bindOptionalSlot(itemEl) {
-      const idx = itemEl.dataset.optIndex;
-      const inputEl = itemEl.querySelector('.input-opt-file');
-      if (inputEl) {
-        inputEl.addEventListener('change', function () {
-          if (this.files && this.files[0]) {
-            handleFileSelection('dokumen_tambahan_' + idx, this.files[0], false);
-          }
-        });
-      }
-    }
-
-    const firstOptItem = optionalUploadsContainer.querySelector('.optional-doc-item');
-    if (firstOptItem) {
-      bindOptionalSlot(firstOptItem);
-    }
-
-    if (btnAddOptionalDoc) {
-      btnAddOptionalDoc.addEventListener('click', function () {
-        const nextIdx = optionalUploadsContainer.querySelectorAll('.optional-doc-item').length;
-        const div = document.createElement('div');
-        div.className = 'file-input-group optional-doc-item';
-        div.dataset.optIndex = String(nextIdx);
-        div.innerHTML = `
-          <div class="kia-file-title">
-            <span>Dokumen Pendukung #${nextIdx + 1} (Opsional)</span>
-            <button type="button" class="btn-remove-child-inline btn-remove-opt">Hapus</button>
-          </div>
-          <div class="file-wrapper">
-            <label class="file-label" for="fileOpt_${nextIdx}">Pilih File</label>
-            <span class="file-name" id="statusOpt_${nextIdx}">Belum ada file dipilih</span>
-            <input type="file" id="fileOpt_${nextIdx}" name="dokumen_tambahan_${nextIdx}" class="file-input input-opt-file" accept=".jpg,.jpeg,.jfif,.jpe,.png,image/jpeg,image/png">
-          </div>
-          <small class="helper">Maksimal 5 MB per file (Opsional).</small>
-          <div class="kia-preview-strip" id="previewOpt_${nextIdx}"></div>
-          <div class="kia-field-error" id="errorOpt_${nextIdx}"></div>
-        `;
-        optionalUploadsContainer.appendChild(div);
-        bindOptionalSlot(div);
-        const btnRem = div.querySelector('.btn-remove-opt');
-        if (btnRem) {
-          btnRem.addEventListener('click', function () {
-            delete selectedFiles['dokumen_tambahan_' + nextIdx];
-            div.remove();
-          });
-        }
-      });
     }
 
     // crop pasfoto
@@ -2021,16 +2105,13 @@ if ($selectedKecamatan > 0) {
         });
 
         // Validasi kelengkapan dokumen wajib pada pengajuan baru sebelum membuka survei wajib
+        // Catatan: Kartu Keluarga (fc_kk) dan Surat Kuasa (surat_kuasa) bersifat opsional
         if (!isEditMode) {
           const hasSlotFile = (slotKey, inputId) => {
             if (selectedFiles[slotKey] instanceof File) return true;
             const inp = inputId ? document.getElementById(inputId) : null;
             return Boolean(inp && inp.files && inp.files.length > 0 && inp.files[0].size > 0);
           };
-          if (!hasSlotFile('fc_kk', 'fileFcKk')) {
-            setFieldError(document.getElementById('errorFcKk'), 'Kartu Keluarga (KK) terbaru wajib diunggah.');
-            hasValidationError = true;
-          }
           if (!hasSlotFile('foto_pemohon', 'fileFotoPemohon')) {
             setFieldError(document.getElementById('errorFotoPemohon'), 'Foto selfie memegang KK/Akta Kelahiran wajib diunggah.');
             hasValidationError = true;

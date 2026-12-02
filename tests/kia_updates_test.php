@@ -324,6 +324,42 @@ try {
     assertTrue($foundKantorOp !== null && $foundKantorOp['metode_pengambilan'] === 'ambil_di_kantor', 'Operator melihat pilihan Ambil di Kantor pada antrean cetak');
     assertTrue($foundCodOp !== null && $foundCodOp['metode_pengambilan'] === 'cod', 'Operator melihat pilihan COD / Pengantaran Mandiri pada antrean cetak');
 
+    echo "\n=== 6b. TEST DOKUMEN OPSIONAL: TANPA KK, DENGAN KK OPSIONAL, DAN DENGAN SURAT KUASA ===\n";
+    // Pengajuan tanpa KK dan tanpa dokumen opsional -> HARUS BERHASIL (201)
+    $filesNoOptional = [
+        'foto_pemohon' => ['name' => 'selfie.jpg', 'type' => 'image/jpeg', 'tmp_name' => $fotoPemohon, 'error' => UPLOAD_ERR_OK, 'size' => filesize($fotoPemohon)],
+        'akta_kelahiran_0' => ['name' => 'akta1.jpg', 'type' => 'image/jpeg', 'tmp_name' => $akta0, 'error' => UPLOAD_ERR_OK, 'size' => filesize($akta0)],
+        'akta_kelahiran_1' => ['name' => 'akta2.jpg', 'type' => 'image/jpeg', 'tmp_name' => $akta1, 'error' => UPLOAD_ERR_OK, 'size' => filesize($akta1)],
+        'pasfoto_anak_0' => ['name' => 'foto1.jpg', 'type' => 'image/jpeg', 'tmp_name' => $pasfoto0, 'error' => UPLOAD_ERR_OK, 'size' => filesize($pasfoto0)],
+        'pasfoto_anak_1' => ['name' => 'foto2.jpg', 'type' => 'image/jpeg', 'tmp_name' => $pasfoto1, 'error' => UPLOAD_ERR_OK, 'size' => filesize($pasfoto1)],
+    ];
+    $resNoKk = $controller->handleCreate('POST', $inputValid, $filesNoOptional, $actorUser);
+    assertSame(201, $resNoKk['status'], 'Pengajuan KIA baru TANPA KK dan tanpa dokumen opsional berhasil (HTTP 201)');
+    $idNoKk = (int)($resNoKk['data']['data']['id_pengajuan'] ?? 0);
+    if ($idNoKk > 0) $createdPengajuanIds[] = $idNoKk;
+
+    // Pengajuan dengan Surat Kuasa (tanpa KK) -> HARUS BERHASIL (201), tersimpan jenis_dokumen = surat_kuasa, tidak menimpa dokumen wajib
+    $suratKuasaFile = createTempJpeg('surat_kuasa', 600, 800);
+    $tempFiles[] = $suratKuasaFile;
+    $filesWithSuratKuasa = array_merge($filesNoOptional, [
+        'surat_kuasa' => ['name' => 'surat_kuasa_wali.jpg', 'type' => 'image/jpeg', 'tmp_name' => $suratKuasaFile, 'error' => UPLOAD_ERR_OK, 'size' => filesize($suratKuasaFile)],
+    ]);
+    $resSuratKuasa = $controller->handleCreate('POST', $inputValid, $filesWithSuratKuasa, $actorUser);
+    assertSame(201, $resSuratKuasa['status'], 'Pengajuan KIA baru dengan Surat Kuasa (tanpa KK) berhasil (HTTP 201)');
+    $idSuratKuasa = (int)($resSuratKuasa['data']['data']['id_pengajuan'] ?? 0);
+    if ($idSuratKuasa > 0) $createdPengajuanIds[] = $idSuratKuasa;
+
+    $detailSkOp = $model->getPengajuanById($idSuratKuasa);
+    $docTypesSk = array_column($detailSkOp['dokumen'] ?? [], 'jenis_dokumen');
+    assertTrue(in_array('surat_kuasa', $docTypesSk, true), 'Dokumen surat_kuasa tersimpan dan dapat dilihat Operator');
+    assertTrue(in_array('foto_pemohon', $docTypesSk, true) && in_array('akta_kelahiran', $docTypesSk, true), 'Dokumen wajib (foto_pemohon & akta_kelahiran) tetap utuh saat surat_kuasa diunggah');
+    assertTrue(!in_array('fc_kk', $docTypesSk, true), 'Tidak ada dokumen fc_kk palsu ketika hanya surat_kuasa yang diunggah');
+
+    // Pengajuan #1 tadi memakai KK opsional -> pastikan fc_kk tersimpan & terlihat oleh Operator
+    $detailKkOp = $model->getPengajuanById($idPengajuan1);
+    $docTypesKk = array_column($detailKkOp['dokumen'] ?? [], 'jenis_dokumen');
+    assertTrue(in_array('fc_kk', $docTypesKk, true), 'Dokumen KK opsional (fc_kk) tersimpan dan dapat dilihat Operator');
+
     echo "\n=== 7. TEST KONSISTENSI UI FRONTEND ===\n";
     $kiaPhp = (string)file_get_contents(__DIR__ . '/../public/user/kia.php');
     $statusPhp = (string)file_get_contents(__DIR__ . '/../public/user/status_permohonan.php');
@@ -331,8 +367,9 @@ try {
     assertTrue(str_contains($kiaPhp, 'getPasfotoBackgroundGuidance') && str_contains($kiaPhp, 'Wajib Latar Belakang MERAH') && str_contains($kiaPhp, 'Wajib Latar Belakang BIRU'), 'UI kia.php menampilkan petunjuk warna latar merah (ganjil) dan biru (genap) per anak');
     assertTrue(str_contains($kiaPhp, '480 &times; 600 piksel (rasio 4:5)') && str_contains($kiaPhp, 'sistem tidak mengganti warna latar secara otomatis'), 'UI kia.php mempertahankan ukuran 480x600 rasio 4:5 dan menegaskan tidak ada pengubahan warna latar otomatis');
     assertTrue(str_contains($kiaPhp, '5. Survei Kepuasan Pelayanan Wajib (SKM, SPKP, SPAK)') && str_contains($kiaPhp, 'openKiaSurveiModalForNewSubmission'), 'UI kia.php menampilkan survei wajib SKM, SPKP, SPAK untuk permohonan baru');
+    assertTrue(str_contains($kiaPhp, 'Dokumen Pendukung (Opsional)') && str_contains($kiaPhp, 'selectOptionalDocType') && str_contains($kiaPhp, 'Kartu Keluarga (KK)') && str_contains($kiaPhp, 'Surat Kuasa'), 'UI kia.php memiliki accordion Dokumen Pendukung (Opsional) dengan pilihan KK atau Surat Kuasa');
     assertTrue(str_contains($statusPhp, 'cetakMetodeKantor') && str_contains($statusPhp, 'cetakMetodeCod') && str_contains($statusPhp, 'Pemesanan dan biaya pengantaran menjadi tanggung jawab pemohon.') && !str_contains($statusPhp, 'cetakKiaAlamatPengantaran'), 'UI status_permohonan.php menampilkan modal pilihan Ambil di Kantor & COD Mandiri (Maxim/Grab) tanpa kolom alamat/kontak wajib');
-    assertTrue(str_contains($prosesPhp, 'COD / Pengantaran Mandiri (Maxim / Grab)') && str_contains($prosesPhp, 'metode_pengambilan_cetak'), 'UI operator proses_pengajuan.php menampilkan pilihan COD / Pengantaran Mandiri (Maxim / Grab)');
+    assertTrue(str_contains($prosesPhp, "'Pengambilan di Kantor'") && str_contains($prosesPhp, "'COD'") && !str_contains($prosesPhp, 'Maxim atau Grab') && str_contains($prosesPhp, "'surat_kuasa' => 'Surat Kuasa'"), 'UI operator proses_pengajuan.php menampilkan label ringkas Pengambilan di Kantor / COD tanpa deskripsi panjang serta label Surat Kuasa');
 
 } finally {
     // Bersihkan seluruh data uji agar database asli tetap bersih 100%
