@@ -456,34 +456,7 @@ function renderKiaDeliveryAndSurveyBox(array $row): string {
             $html .= '</div></div>';
         }
 
-        if ($cetak) {
-            $st = strtolower((string)($cetak['status_cetak'] ?? 'menunggu_cetak'));
-            $metode = strtolower((string)($cetak['metode_pengambilan'] ?? 'ambil_di_kantor'));
-            $isCod = ($metode === 'cod');
-            $label = $st === 'selesai_dicetak'
-                ? ($isCod ? 'Selesai Dicetak (Menunggu Konfirmasi Pengantaran / COD oleh Petugas)' : 'Selesai Dicetak (Siap Diambil di Kantor Dukcapil Kab. Gorontalo)')
-                : ($st === 'sedang_dicetak' ? 'Sedang Dicetak oleh Operator' : 'Menunggu Antrean Cetak Fisik');
-            $metodeLabel = $isCod ? 'COD / Pengantaran (Perlu Konfirmasi Petugas)' : 'Ambil di Kantor (Dukcapil Kab. Gorontalo)';
-            $bg = $st === 'selesai_dicetak' ? '#dcfce7' : ($st === 'sedang_dicetak' ? '#dbeafe' : '#fef3c7');
-            $fg = $st === 'selesai_dicetak' ? '#166534' : ($st === 'sedang_dicetak' ? '#1e40af' : '#92400e');
-            $bd = $st === 'selesai_dicetak' ? '#86efac' : ($st === 'sedang_dicetak' ? '#93c5fd' : '#fde68a');
-            $html .= '<div style="padding:8px 10px;border-radius:8px;background:' . $bg . ';border:1px solid ' . $bd . ';color:' . $fg . ';font-size:12px;line-height:1.45;">'
-                . '<strong>🖨️ Status Cetak Kartu Fisik:</strong><br>' . esc($label)
-                . '<div style="margin-top:4px;font-size:11.5px;"><strong>Metode Pengambilan:</strong> ' . esc($metodeLabel) . '</div>';
-            if ($isCod) {
-                if (!empty($cetak['alamat_pengantaran'])) {
-                    $html .= '<div style="margin-top:2px;font-size:11.5px;"><strong>Alamat Tujuan:</strong> ' . esc((string)$cetak['alamat_pengantaran']) . '</div>';
-                }
-                if (!empty($cetak['kontak_pengantaran'])) {
-                    $html .= '<div style="margin-top:2px;font-size:11.5px;"><strong>Kontak Penerima:</strong> ' . esc((string)$cetak['kontak_pengantaran']) . '</div>';
-                }
-                $html .= '<div style="margin-top:3px;font-size:11px;opacity:0.9;">Pengantaran akan dikonfirmasi secara manual oleh petugas Dukcapil.</div>';
-            }
-            if (!empty($cetak['catatan_operator'])) {
-                $html .= '<div style="margin-top:4px;font-size:11.5px;"><strong>Catatan Operator:</strong> ' . esc((string)$cetak['catatan_operator']) . '</div>';
-            }
-            $html .= '</div>';
-        } elseif (empty($pengaturan['layanan_cetak_aktif'])) {
+        if (!$cetak && empty($pengaturan['layanan_cetak_aktif'])) {
             $daftarBahan = !empty($pengaturan['bahan_kosong']) && is_array($pengaturan['bahan_kosong'])
                 ? implode(', ', $pengaturan['bahan_kosong'])
                 : 'Bahan cetak';
